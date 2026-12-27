@@ -1,5 +1,6 @@
 "use client";
 
+import React from "react";
 import { useCart } from "@/lib/cart-context";
 
 export default function CheckoutPage() {
