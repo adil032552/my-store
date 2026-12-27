@@ -26,7 +26,7 @@ const dmSans = DM_Sans({
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${jost.variable} ${dmSans.variable} h-full`}>
+    <html lang="en" data-scroll-behavior="smooth" className={`${inter.variable} ${jost.variable} ${dmSans.variable} h-full`}>
       <body className="min-h-full bg-[var(--wp-color-background)] text-[var(--wp-color-body)]">
         <AuthProvider>
           <CartProvider>{children}</CartProvider>

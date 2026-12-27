@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useCart } from "@/lib/cart-context";
 import { useAuth } from "@/lib/auth-context";
 
@@ -31,7 +32,14 @@ export default function Navbar() {
         <div className="main-header-inner">
           {/* Logo */}
           <Link href="/" className="head-logo">
-            <span className="logo-text">Marwat Shop</span>
+            <Image
+              src="/logo.png"
+              alt="Marwat Shop"
+              width={1536}
+              height={1024}
+              priority
+              className="logo-image"
+            />
           </Link>
 
           {/* Nav */}

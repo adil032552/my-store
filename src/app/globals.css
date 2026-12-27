@@ -298,6 +298,12 @@ a { color: inherit; }
 
 .head-logo .logo-bg { display: inline-block; }
 
+.logo-image {
+  height: 40px;
+  width: auto;
+  object-fit: contain;
+}
+
 .logo-text {
   font-family: var(--font-jost);
   font-weight: 600;
