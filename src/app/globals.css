@@ -1,26 +1,179 @@
 @import "tailwindcss";
 
+/* ===== MARWAT SHOP — PREMIUM DESIGN SYSTEM ===== */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Brand Palette */
+  --color-primary: #F242B4;
+  --color-primary-light: #F97BD6;
+  --color-primary-dark: #D92A9E;
+  --color-gold: #FEB200;
+  --color-gold-light: #FFC94D;
+  --color-navy: #1D243C;
+  --color-navy-light: #2A3556;
+  --color-body: #3F4C7C;
+  --color-body-light: #6B7A9E;
+  --color-surface: #F5F7FA;
+  --color-surface-dark: #EAEFF5;
+  --color-bg: #FFFFFD;
+  --color-white: #FFFFFF;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(29, 36, 60, 0.06);
+  --shadow-md: 0 4px 12px rgba(29, 36, 60, 0.08);
+  --shadow-lg: 0 8px 24px rgba(29, 36, 60, 0.12);
+  --shadow-xl: 0 16px 40px rgba(29, 36, 60, 0.16);
+  --shadow-glow: 0 0 20px rgba(242, 66, 180, 0.25);
+
+  /* Radius */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  /* Transitions */
+  --transition-fast: 150ms ease;
+  --transition-base: 250ms ease;
+  --transition-slow: 400ms ease;
+
+  /* Spacing */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --space-3xl: 64px;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-primary: var(--color-primary);
+  --color-primary-light: var(--color-primary-light);
+  --color-primary-dark: var(--color-primary-dark);
+  --color-gold: var(--color-gold);
+  --color-gold-light: var(--color-gold-light);
+  --color-navy: var(--color-navy);
+  --color-navy-light: var(--color-navy-light);
+  --color-body: var(--color-body);
+  --color-body-light: var(--color-body-light);
+  --color-surface: var(--color-surface);
+  --color-surface-dark: var(--color-surface-dark);
+  --color-bg: var(--color-bg);
+  --font-sans: var(--font-jakarta);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --color-surface: #1A1F33;
+    --color-surface-dark: #141829;
+    --color-bg: #0F1220;
+    --color-body: #A0A8C8;
+    --color-body-light: #7A84A8;
   }
 }
 
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-bg);
+  color: var(--color-body);
+  font-family: var(--font-jakarta), 'Inter', system-ui, -apple-system, sans-serif;
+  line-height: 1.6;
+  min-height: 100vh;
 }
+
+.btn-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 14px 28px; background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dark));
+  color: var(--color-white); font-weight: 600; font-size: 15px; border-radius: var(--radius-md);
+  border: none; cursor: pointer; transition: all var(--transition-base);
+  box-shadow: 0 4px 14px rgba(242, 66, 180, 0.35); text-decoration: none;
+}
+.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(242, 66, 180, 0.45); }
+.btn-primary:active { transform: translateY(0); }
+
+.btn-secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 14px 28px; background: var(--color-white); color: var(--color-navy);
+  font-weight: 600; font-size: 15px; border-radius: var(--radius-md);
+  border: 2px solid var(--color-surface-dark); cursor: pointer;
+  transition: all var(--transition-base); text-decoration: none;
+}
+.btn-secondary:hover { border-color: var(--color-primary); color: var(--color-primary); transform: translateY(-2px); }
+
+.btn-gold {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 14px 28px; background: linear-gradient(135deg, var(--color-gold), #E5A000);
+  color: var(--color-navy); font-weight: 700; font-size: 15px; border-radius: var(--radius-md);
+  border: none; cursor: pointer; transition: all var(--transition-base);
+  box-shadow: 0 4px 14px rgba(254, 178, 0, 0.35);
+}
+.btn-gold:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(254, 178, 0, 0.45); }
+
+.card {
+  background: var(--color-white); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md); border: 1px solid rgba(29, 36, 60, 0.06);
+  overflow: hidden; transition: all var(--transition-base);
+}
+.card:hover { box-shadow: var(--shadow-lg); transform: translateY(-4px); }
+
+@media (prefers-color-scheme: dark) {
+  .card { background: var(--color-surface); border-color: rgba(255, 255, 255, 0.06); }
+}
+
+.input-premium {
+  width: 100%; padding: 14px 16px; border: 2px solid var(--color-surface-dark);
+  border-radius: var(--radius-md); background: var(--color-white); color: var(--color-navy);
+  font-size: 15px; font-family: inherit; transition: all var(--transition-fast); outline: none;
+}
+.input-premium:focus { border-color: var(--color-primary); box-shadow: 0 0 0 4px rgba(242, 66, 180, 0.12); }
+.input-premium::placeholder { color: var(--color-body-light); }
+
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; font-size: 12px; font-weight: 600; border-radius: var(--radius-full); text-transform: uppercase; letter-spacing: 0.5px; }
+.badge-primary { background: rgba(242, 66, 180, 0.12); color: var(--color-primary-dark); }
+.badge-gold { background: rgba(254, 178, 0, 0.15); color: #B8860B; }
+
+.section { padding: var(--space-3xl) 0; }
+.section-sm { padding: var(--space-2xl) 0; }
+.container-premium { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
+
+.gradient-text {
+  background: linear-gradient(135deg, var(--color-primary), var(--color-gold));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+}
+
+@keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+.animate-fade-in-up { animation: fadeInUp 0.6s ease forwards; }
+
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: var(--color-surface); }
+::-webkit-scrollbar-thumb { background: var(--color-body-light); border-radius: var(--radius-full); }
+::-webkit-scrollbar-thumb:hover { background: var(--color-body); }
+
+.navbar-premium {
+  position: sticky; top: 0; z-index: 50;
+  background: rgba(255, 255, 253, 0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(29, 36, 60, 0.06); transition: all var(--transition-base);
+}
+@media (prefers-color-scheme: dark) { .navbar-premium { background: rgba(15, 18, 32, 0.85); } }
+
+.hero-gradient {
+  background: linear-gradient(135deg, var(--color-navy) 0%, #2A3556 50%, #3D4A70 100%);
+  position: relative; overflow: hidden;
+}
+.hero-gradient::before { content: ''; position: absolute; top: -50%; right: -20%; width: 600px; height: 600px; background: radial-gradient(circle, rgba(242, 66, 180, 0.25) 0%, transparent 70%); pointer-events: none; }
+.hero-gradient::after { content: ''; position: absolute; bottom: -30%; left: -10%; width: 500px; height: 500px; background: radial-gradient(circle, rgba(254, 178, 0, 0.15) 0%, transparent 70%); pointer-events: none; }
+
+.product-card {
+  background: var(--color-white); border-radius: var(--radius-lg); overflow: hidden;
+  border: 1px solid rgba(29, 36, 60, 0.06); transition: all var(--transition-base);
+}
+.product-card:hover { box-shadow: var(--shadow-lg); transform: translateY(-6px); border-color: var(--color-primary-light); }
+@media (prefers-color-scheme: dark) { .product-card { background: var(--color-surface); border-color: rgba(255, 255, 255, 0.06); } }
+
+.line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.line-clamp-1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }

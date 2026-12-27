@@ -22,85 +22,100 @@ export default function PaymentPage() {
 
   if (paid) {
     return (
-      <div className="min-h-screen bg-zinc-50 flex items-center justify-center px-6">
-        <div className="bg-white rounded-xl border border-gray-200 dark:border-gray-700 dark:bg-gray-900 p-8 text-center max-w-md">
-          <div className="text-green-500 text-6xl mb-4">✅</div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Payment Successful!</h2>
-          <p className="text-gray-500 dark:text-gray-400 mb-6">Thank you for your purchase. Your order has been confirmed.</p>
-          <a href="/" className="bg-indigo-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-indigo-700 transition-colors">
-            Back to Home
-          </a>
+      <div className="min-h-screen flex items-center justify-center px-6 bg-[var(--color-surface)]">
+        <div className="card p-10 text-center max-w-md w-full">
+          <div className="w-20 h-20 mx-auto mb-6 rounded-full bg-green-100 flex items-center justify-center text-4xl">✅</div>
+          <h2 className="text-2xl font-bold text-[var(--color-navy)] mb-2">Payment Successful!</h2>
+          <p className="text-[var(--color-body-light)] mb-6">Thank you for your purchase. Your order has been confirmed.</p>
+          <a href="/" className="btn-primary">Back to Home</a>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-zinc-50">
-      <div className="max-w-4xl mx-auto px-6 py-8">
-        <h1 className="text-2xl font-bold text-gray-900 mb-8">Payment</h1>
+    <div className="min-h-screen">
+      {/* ===== PAGE HEADER ===== */}
+      <section className="bg-gradient-to-r from-[var(--color-navy)] to-[var(--color-navy-light)] py-12">
+        <div className="container-premium">
+          <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">Payment</h1>
+          <p className="text-gray-300">Complete your purchase securely</p>
+        </div>
+      </section>
+
+      <div className="container-premium py-10">
         {!user && (
-          <div className="mb-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-yellow-800">
-            Please <a href="/auth" className="underline font-medium">log in</a> to complete your purchase.
+          <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 flex items-center gap-3">
+            <span className="text-xl">⚠️</span>
+            <span>Please <a href="/auth" className="underline font-semibold">log in</a> to complete your purchase.</span>
           </div>
         )}
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6">
-            <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4">Order Summary</h3>
-            <div className="space-y-3">
+          {/* Order Summary */}
+          <div className="card p-6">
+            <h3 className="text-lg font-bold text-[var(--color-navy)] mb-4">Order Summary</h3>
+            <div className="space-y-4">
               {items.map((item) => (
-                <div key={item.productId} className="flex justify-between items-center border-b border-gray-100 dark:border-gray-800 pb-2">
-                  <span className="text-sm font-medium text-gray-900 dark:text-white">{item.name} × {item.quantity}</span>
-                  <span className="font-medium text-gray-900 dark:text-white">${(item.price * item.quantity).toFixed(2)}</span>
+                <div key={item.productId} className="flex items-center gap-4 pb-4 border-b border-[var(--color-surface-dark)] last:border-0">
+                  <img src={item.image} alt={item.name} className="w-14 h-14 object-cover rounded-xl" />
+                  <div className="flex-1">
+                    <p className="font-semibold text-[var(--color-navy)] text-sm">{item.name}</p>
+                    <p className="text-xs text-[var(--color-body-light)]">Qty: {item.quantity}</p>
+                  </div>
+                  <span className="font-bold text-[var(--color-navy)]">${(item.price * item.quantity).toFixed(2)}</span>
                 </div>
               ))}
             </div>
-            <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700 flex justify-between items-center">
-              <span className="font-bold text-gray-900 dark:text-white">Total</span>
-              <span className="font-bold text-indigo-600 dark:text-indigo-400">${total.toFixed(2)}</span>
+            <div className="mt-4 pt-4 border-t border-[var(--color-surface-dark)] flex justify-between items-center">
+              <span className="text-lg font-bold text-[var(--color-navy)]">Total</span>
+              <span className="text-2xl font-extrabold text-[var(--color-primary)]">${total.toFixed(2)}</span>
             </div>
           </div>
 
-          <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6">
-            <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4">Card Details (Demo)</h3>
+          {/* Payment Form */}
+          <div className="card p-6">
+            <h3 className="text-lg font-bold text-[var(--color-navy)] mb-4">Card Details (Demo)</h3>
             <form onSubmit={handlePayment} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Card Number</label>
-                <input
-                  type="text"
-                  placeholder="4242 4242 4242 4242"
-                  required
-                  className="w-full px-3 py-2 rounded border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
+                <label className="block text-sm font-semibold text-[var(--color-navy)] mb-2">Card Number</label>
+                <input type="text" placeholder="4242 4242 4242 4242" required className="input-premium" />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Expiry</label>
-                  <input
-                    type="text"
-                    placeholder="MM/YY"
-                    required
-                    className="w-full px-3 py-2 rounded border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
+                  <label className="block text-sm font-semibold text-[var(--color-navy)] mb-2">Expiry Date</label>
+                  <input type="text" placeholder="MM/YY" required className="input-premium" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">CVC</label>
-                  <input
-                    type="text"
-                    placeholder="123"
-                    required
-                    className="w-full px-3 py-2 rounded border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
+                  <label className="block text-sm font-semibold text-[var(--color-navy)] mb-2">CVC</label>
+                  <input type="text" placeholder="123" required className="input-premium" />
                 </div>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-[var(--color-navy)] mb-2">Cardholder Name</label>
+                <input type="text" placeholder="John Doe" required className="input-premium" />
               </div>
               <button
                 type="submit"
                 disabled={processing || items.length === 0}
-                className="w-full bg-indigo-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="btn-primary w-full disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {processing ? "Processing..." : `Pay $${total.toFixed(2)}`}
+                {processing ? (
+                  <span className="flex items-center gap-2">
+                    <svg className="animate-spin w-5 h-5" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                    </svg>
+                    Processing...
+                  </span>
+                ) : (
+                  `Pay $${total.toFixed(2)}`
+                )}
               </button>
             </form>
+            <p className="text-xs text-[var(--color-body-light)] text-center mt-4">
+              🔒 This is a demo. No real payment will be processed.
+            </p>
           </div>
         </div>
       </div>

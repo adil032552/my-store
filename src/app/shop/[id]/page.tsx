@@ -16,61 +16,115 @@ export default function ProductDetailPage() {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Product not found</h1>
-          <Link href="/shop" className="text-indigo-600 hover:underline">Back to shop</Link>
+          <div className="text-7xl mb-6">😕</div>
+          <h1 className="text-2xl font-bold text-[var(--color-navy)] mb-2">Product not found</h1>
+          <Link href="/shop" className="btn-primary">Back to shop</Link>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-zinc-50">
-      <div className="max-w-6xl mx-auto px-6 py-8">
-        <Link href="/shop" className="text-indigo-600 hover:underline mb-6 inline-block">
+    <div className="min-h-screen">
+      {/* ===== NAVBAR ===== */}
+      <nav className="navbar-premium">
+        <div className="container-premium flex items-center justify-between h-16">
+          <Link href="/" className="flex items-center gap-2">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[var(--color-primary)] to-[var(--color-gold)] flex items-center justify-center shadow-md">
+              <span className="text-white font-bold text-lg">M</span>
+            </div>
+            <span className="text-xl font-bold text-[var(--color-navy)]">Marwat Shop</span>
+          </Link>
+          <div className="hidden md:flex items-center gap-8">
+            <Link href="/" className="text-[var(--color-body)] hover:text-[var(--color-primary)] font-medium transition-colors">Home</Link>
+            <Link href="/shop" className="text-[var(--color-body)] hover:text-[var(--color-primary)] font-medium transition-colors">Shop</Link>
+            <Link href="/cart" className="text-[var(--color-body)] hover:text-[var(--color-primary)] font-medium transition-colors">Cart</Link>
+            <Link href="/auth" className="text-[var(--color-body)] hover:text-[var(--color-primary)] font-medium transition-colors">Login</Link>
+          </div>
+        </div>
+      </nav>
+
+      <div className="container-premium py-8">
+        <Link href="/shop" className="text-[var(--color-primary)] hover:underline mb-6 inline-flex items-center gap-1 font-medium">
           ← Back to shop
         </Link>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 bg-white rounded-xl border border-gray-200 dark:border-gray-700 dark:bg-gray-900 p-8">
-          <div className="relative">
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-10 mt-4">
+          {/* Image */}
+          <div className="card overflow-hidden">
             <img
               src={product.image}
               alt={product.name}
-              className="w-full h-96 object-cover rounded-lg"
+              className="w-full h-[480px] object-cover"
             />
           </div>
+
+          {/* Details */}
           <div className="flex flex-col">
-            <span className="text-sm text-indigo-600 dark:text-indigo-400 font-medium">{product.category}</span>
-            <h1 className="text-3xl font-bold text-gray-900 dark:text-white mt-2">{product.name}</h1>
-            <div className="flex items-center gap-2 mt-2">
-              <span className="text-yellow-500">{"★".repeat(Math.round(product.rating))}</span>
-              <span className="text-sm text-gray-500 dark:text-gray-400">{product.rating} ({product.stock} in stock)</span>
+            <span className="badge badge-primary w-fit mb-3">{product.category}</span>
+            <h1 className="text-3xl md:text-4xl font-bold text-[var(--color-navy)] mb-3">{product.name}</h1>
+
+            <div className="flex items-center gap-3 mb-4">
+              <div className="flex text-[var(--color-gold)]">
+                {"★".repeat(Math.round(product.rating))}
+                <span className="text-gray-300">{"★".repeat(5 - Math.round(product.rating))}</span>
+              </div>
+              <span className="text-sm text-[var(--color-body-light)]">{product.rating} rating</span>
             </div>
-            <p className="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-4">
+
+            <p className="text-3xl font-extrabold text-[var(--color-primary)] mb-6">
               ${product.price.toFixed(2)}
             </p>
-            <p className="text-gray-600 dark:text-gray-300 mt-4 leading-relaxed">{product.description}</p>
 
-            <div className="mt-6 flex items-center gap-4">
-              <div className="flex items-center border border-gray-300 dark:border-gray-600 rounded-lg">
+            <p className="text-[var(--color-body)] leading-relaxed mb-6">{product.description}</p>
+
+            <div className="flex items-center gap-2 mb-6">
+              <span className="text-sm font-medium text-[var(--color-body-light)]">Availability:</span>
+              {product.stock > 0 ? (
+                <span className="badge badge-gold">{product.stock} in stock</span>
+              ) : (
+                <span className="badge bg-red-100 text-red-600">Out of stock</span>
+              )}
+            </div>
+
+            {/* Quantity + Add to Cart */}
+            <div className="flex items-center gap-4 mb-6">
+              <div className="flex items-center border-2 border-[var(--color-surface-dark)] rounded-xl overflow-hidden">
                 <button
                   onClick={() => setQty(Math.max(1, qty - 1))}
-                  className="px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800"
+                  className="px-4 py-3 hover:bg-[var(--color-surface)] transition-colors font-bold text-[var(--color-navy)]"
                 >
                   −
                 </button>
-                <span className="px-4 py-2">{qty}</span>
+                <span className="px-5 py-3 font-bold text-[var(--color-navy)]">{qty}</span>
                 <button
                   onClick={() => setQty(Math.min(product.stock, qty + 1))}
-                  className="px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800"
+                  className="px-4 py-3 hover:bg-[var(--color-surface)] transition-colors font-bold text-[var(--color-navy)]"
                 >
                   +
                 </button>
               </div>
               <button
                 onClick={() => addToCart({ productId: product.id, name: product.name, price: product.price, image: product.image }, qty)}
-                className="flex-1 bg-indigo-600 text-white py-3 rounded-lg font-medium hover:bg-indigo-700 transition-colors"
+                disabled={product.stock === 0}
+                className="btn-primary flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Add to Cart
               </button>
+            </div>
+
+            {/* Trust */}
+            <div className="grid grid-cols-3 gap-3 mt-4">
+              {[
+                { icon: "🚚", label: "Free Shipping" },
+                { icon: "🔒", label: "Secure Pay" },
+                { icon: "↩️", label: "Easy Returns" },
+              ].map((t) => (
+                <div key={t.label} className="text-center p-3 rounded-xl bg-[var(--color-surface)]">
+                  <div className="text-xl mb-1">{t.icon}</div>
+                  <p className="text-xs font-medium text-[var(--color-body)]">{t.label}</p>
+                </div>
+              ))}
             </div>
           </div>
         </div>
