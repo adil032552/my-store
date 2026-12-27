@@ -1,95 +1,360 @@
 "use client";
 
-import React from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams, useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ProductCard from "@/components/ProductCard";
-import { products, type Product } from "@/data/products";
-import { useCart } from "@/lib/cart-context";
+import { products, categoryList, type Product } from "@/data/products";
+import { formatPKR, formatPKRSign, getShippingFee } from "@/lib/format";
+
+const PAGE_SIZE = 12;
+
+const sortOptions = [
+  { value: "featured", label: "Featured" },
+  { value: "newest", label: "Newest arrivals" },
+  { value: "price-asc", label: "Price: low to high" },
+  { value: "price-desc", label: "Price: high to low" },
+  { value: "rating", label: "Top rated" },
+  { value: "bestseller", label: "Best sellers" },
+];
+
+const minPrice = Math.min(...products.map((p) => p.price));
+const maxPrice = Math.max(...products.map((p) => p.price));
 
 export default function ShopPage() {
-  const [filteredProducts, setFilteredProducts] = React.useState<Product[]>(products);
-  const [searchTerm, setSearchTerm] = React.useState("");
-  const [selectedCategory, setSelectedCategory] = React.useState<string>("All");
-  const { count } = useCart();
+  return (
+    <Suspense fallback={<div className="min-h-screen" style={{ background: "var(--brand-surface)" }}>Loading shop…</div>}>
+      <ShopContent />
+    </Suspense>
+  );
+}
 
-  React.useEffect(() => {
-    const handleSearch = () => {
-      const searchLower = searchTerm.toLowerCase();
-      let result = products;
-      if (selectedCategory !== "All") {
-        result = result.filter((p) => p.category === selectedCategory);
-      }
-      if (searchTerm) {
-        result = result.filter(
-          (p) =>
-            p.name.toLowerCase().includes(searchLower) ||
-            p.description.toLowerCase().includes(searchLower)
-        );
-      }
-      setFilteredProducts(result);
-    };
-    handleSearch();
-  }, [searchTerm, selectedCategory]);
+function ShopContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const q = searchParams.get("q") ?? "";
+  const categoryParam = searchParams.get("category") ?? "";
+  const sortParam = searchParams.get("sort") ?? "featured";
+  const pageParam = Number(searchParams.get("page") ?? "1") || 1;
 
-  const handleCategoryChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedCategory(e.target.value);
-    setSearchTerm("");
+  const [searchInput, setSearchInput] = useState(q);
+  const [selectedCategory, setSelectedCategory] = useState(categoryParam || "All");
+  const [min, setMin] = useState("");
+  const [max, setMax] = useState("");
+  const [sort, setSort] = useState(sortParam);
+  const [page, setPage] = useState(pageParam);
+
+  useEffect(() => {
+    setSearchInput(q);
+    setSelectedCategory(categoryParam || "All");
+  }, [q, categoryParam]);
+
+  useEffect(() => {
+    setSort(sortParam);
+  }, [sortParam]);
+
+  useEffect(() => {
+    setPage(pageParam);
+  }, [pageParam]);
+
+  const updateParams = (next: {
+    q?: string;
+    category?: string;
+    sort?: string;
+    page?: number;
+  }) => {
+    const params = new URLSearchParams();
+    const nextQ = next.q ?? q;
+    const nextCategory = next.category ?? selectedCategory;
+    const nextSort = next.sort ?? sort;
+    const nextPage = next.page ?? page;
+
+    if (nextQ) params.set("q", nextQ);
+    if (nextCategory && nextCategory !== "All") params.set("category", nextCategory);
+    if (nextSort && nextSort !== "featured") params.set("sort", nextSort);
+    if (nextPage > 1) params.set("page", String(nextPage));
+
+    router.push(`/shop${params.toString() ? `?${params.toString()}` : ""}`, { scroll: false });
+  };
+
+  const results = useMemo(() => {
+    let list: Product[] = products;
+
+    const query = q.trim().toLowerCase();
+    if (query) {
+      list = list.filter(
+        (p) =>
+          p.name.toLowerCase().includes(query) ||
+          p.shortDescription.toLowerCase().includes(query) ||
+          p.description.toLowerCase().includes(query) ||
+          p.category.toLowerCase().includes(query)
+      );
+    }
+
+    if (selectedCategory && selectedCategory !== "All") {
+      list = list.filter((p) => p.category === selectedCategory);
+    }
+
+    const minValue = Number(min);
+    const maxValue = Number(max);
+    if (minValue > 0) list = list.filter((p) => p.price >= minValue);
+    if (maxValue > 0) list = list.filter((p) => p.price <= maxValue);
+
+    switch (sort) {
+      case "price-asc":
+        list = [...list].sort((a, b) => a.price - b.price);
+        break;
+      case "price-desc":
+        list = [...list].sort((a, b) => b.price - a.price);
+        break;
+      case "rating":
+        list = [...list].sort((a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount);
+        break;
+      case "bestseller":
+        list = [...list].sort((a, b) => Number(Boolean(b.isBestSeller)) - Number(Boolean(a.isBestSeller)));
+        break;
+      case "newest":
+        list = [...list].sort((a, b) => Number(Boolean(b.isNew)) - Number(Boolean(a.isNew)));
+        break;
+      default:
+        list = [...list].sort((a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured)));
+    }
+
+    return list;
+  }, [q, selectedCategory, min, max, sort]);
+
+  const totalPages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
+  const safePage = Math.min(Math.max(page, 1), totalPages);
+  const start = (safePage - 1) * PAGE_SIZE;
+  const visible = results.slice(start, start + PAGE_SIZE);
+
+  const clearFilters = () => {
+    setSearchInput("");
+    setSelectedCategory("All");
+    setMin("");
+    setMax("");
+    setSort("featured");
+    setPage(1);
+    updateParams({ q: "", category: "All", sort: "featured", page: 1 });
   };
 
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar />
 
-      {/* Page header band */}
-      <section className="page-header-band">
-        <div className="container-narrow">
-          <h1 className="text-3xl md:text-4xl font-bold text-[var(--wp-color-pure-white)] mb-2">All Products</h1>
-          <p className="text-[var(--wp-color-secondary-accent)]">Browse our complete collection of premium products</p>
-        </div>
-      </section>
-
-      {/* Filters */}
-      <div className="container-narrow py-6">
-        <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
-          <div className="relative w-full md:w-96">
-            <svg className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-[var(--wp-color-neutral)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search products..."
-              className="input-premium pl-12"
-            />
+      <main className="flex-1">
+        <section className="page-header-band">
+          <div className="container-narrow">
+            <h1>Shop</h1>
+            <p>Browse every product in the Marwat Shop catalogue — prices in PKR, delivered across Pakistan.</p>
           </div>
-          <select value={selectedCategory} onChange={handleCategoryChange} className="input-premium w-full md:w-48">
-            <option value="All">All Categories</option>
-            <option value="Electronics">Electronics</option>
-            <option value="Fashion">Fashion</option>
-            <option value="Home">Home</option>
-          </select>
-        </div>
-      </div>
+        </section>
 
-      {/* Products */}
-      <div className="container-narrow pb-16">
-        <p className="text-sm text-[var(--wp-color-body)] mb-6">{filteredProducts.length} products found</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredProducts.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
-        {filteredProducts.length === 0 && (
-          <div className="text-center py-20">
-            <div className="text-6xl mb-4">🔍</div>
-            <h3 className="text-xl font-bold text-[var(--wp-color-heading)] mb-2">No products found</h3>
-            <p className="text-[var(--wp-color-body)]">Try adjusting your search or filters</p>
+        <div className="container-narrow py-6">
+          <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                updateParams({ q: searchInput, page: 1 });
+              }}
+              className="search-bar w-full lg:w-96"
+            >
+              <div className="search-bar__field">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
+                <input
+                  type="search"
+                  value={searchInput}
+                  onChange={(event) => setSearchInput(event.target.value)}
+                  placeholder="Search products…"
+                  className="search-bar__input"
+                  aria-label="Search products"
+                />
+                <button type="submit" className="search-bar__submit" aria-label="Search">
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 12h14M13 6l6 6-6 6" />
+                  </svg>
+                </button>
+              </div>
+            </form>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="label" htmlFor="sort-select">Sort by</label>
+              <select
+                id="sort-select"
+                className="select w-auto min-w-[200px]"
+                value={sort}
+                onChange={(event) => {
+                  setSort(event.target.value);
+                  updateParams({ sort: event.target.value, page: 1 });
+                }}
+              >
+                {sortOptions.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+
+        <div className="container-narrow pb-16">
+          <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-8">
+            <aside className="lg:sticky lg:top-32 self-start">
+              <div className="p-5 rounded-xl bg-white border" style={{ borderColor: "var(--brand-line)" }}>
+                <div className="flex items-center justify-between">
+                  <h2 className="font-bold text-sm" style={{ color: "var(--brand-navy)" }}>Filters</h2>
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="text-xs font-semibold"
+                    style={{ color: "var(--brand-pink)" }}
+                  >
+                    Reset
+                  </button>
+                </div>
+
+                <fieldset className="mt-5 border-0 p-0 m-0">
+                  <legend className="label mb-2">Category</legend>
+                  <div className="flex flex-col gap-2">
+                    {["All", ...categoryList].map((category) => (
+                      <label key={category} className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: "var(--brand-navy)" }}>
+                        <input
+                          type="radio"
+                          name="category"
+                          value={category}
+                          checked={selectedCategory === category}
+                          onChange={() => {
+                            setSelectedCategory(category);
+                            updateParams({ category, page: 1 });
+                          }}
+                        />
+                        {category}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <div className="mt-6">
+                  <p className="label mb-2">Price range (PKR)</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label htmlFor="min-price" className="sr-only">Minimum price</label>
+                      <input
+                        id="min-price"
+                        type="number"
+                        min={minPrice}
+                        max={maxPrice}
+                        value={min}
+                        onChange={(event) => setMin(event.target.value)}
+                        placeholder={`Min ${minPrice}`}
+                        className="input"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="max-price" className="sr-only">Maximum price</label>
+                      <input
+                        id="max-price"
+                        type="number"
+                        min={minPrice}
+                        max={maxPrice}
+                        value={max}
+                        onChange={(event) => setMax(event.target.value)}
+                        placeholder={`Max ${maxPrice}`}
+                        className="input"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm w-full mt-3"
+                    onClick={() => updateParams({ page: 1 })}
+                  >
+                    Apply price filter
+                  </button>
+                </div>
+
+                <div className="mt-6 pt-4 border-t" style={{ borderColor: "var(--brand-line)" }}>
+                  <p className="text-xs" style={{ color: "var(--brand-muted)", lineHeight: 1.6 }}>
+                    Free delivery on orders over Rs. 5,000. Cash on Delivery available on all orders.
+                  </p>
+                </div>
+              </div>
+            </aside>
+
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <p className="text-sm" style={{ color: "var(--brand-muted)" }}>
+                  {results.length} product{results.length === 1 ? "" : "s"} found
+                  {q ? ` for “${q}”` : ""}
+                </p>
+                <p className="text-sm" style={{ color: "var(--brand-muted)" }}>
+                  Rs. {formatPKR(minPrice)} — Rs. {formatPKR(maxPrice)}
+                </p>
+              </div>
+
+              {visible.length === 0 ? (
+                <div className="text-center py-20 bg-white rounded-xl border" style={{ borderColor: "var(--brand-line)" }}>
+                  <div className="text-6xl mb-4">🔍</div>
+                  <h3 className="text-xl font-bold" style={{ color: "var(--brand-navy)" }}>No products found</h3>
+                  <p className="text-sm mt-2" style={{ color: "var(--brand-muted)" }}>Try a different search term or clear your filters.</p>
+                  <button type="button" onClick={clearFilters} className="btn btn-primary mt-6">
+                    Clear filters
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+                    {visible.map((product) => (
+                      <ProductCard key={product.id} product={product} />
+                    ))}
+                  </div>
+
+                  {totalPages > 1 && (
+                    <nav className="flex items-center justify-center gap-2 mt-10" aria-label="Pagination">
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={safePage === 1}
+                        onClick={() => updateParams({ page: safePage - 1 })}
+                      >
+                        Previous
+                      </button>
+                      {Array.from({ length: totalPages }, (_, index) => index + 1).map((item) => (
+                        <button
+                          key={item}
+                          type="button"
+                          className="btn btn-sm"
+                          aria-current={item === safePage ? "page" : undefined}
+                          style={
+                            item === safePage
+                              ? { background: "var(--brand-pink)", color: "#fff", borderColor: "var(--brand-pink)" }
+                              : undefined
+                          }
+                          onClick={() => updateParams({ page: item })}
+                        >
+                          {item}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={safePage === totalPages}
+                        onClick={() => updateParams({ page: safePage + 1 })}
+                      >
+                        Next
+                      </button>
+                    </nav>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </main>
 
       <Footer />
     </div>

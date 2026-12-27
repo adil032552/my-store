@@ -1,93 +1,360 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import ProductCard from "@/components/ProductCard";
+import { products, categoryList, type Product } from "@/data/products";
+import { useCart } from "@/lib/cart-context";
+import { useToast } from "@/lib/toast-context";
+import { formatPKR } from "@/lib/format";
 
-export default function Home() {
+const benefits = [
+  {
+    icon: "M3 10h18M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z",
+    title: "Cash on Delivery",
+    text: "Pay when your parcel arrives in Pakistan — no card needed.",
+  },
+  {
+    icon: "M4 7h16M4 12h16M4 17h10",
+    title: "Fast Delivery",
+    text: "Major cities delivered in 2–4 days, with tracking updates.",
+  },
+  {
+    icon: "M3 10h18M7 15v5m5-5v5m5-5v5",
+    title: "Easy Returns",
+    text: "30-day return window on eligible items with pickup at your door.",
+  },
+  {
+    icon: "M12 22s8-4.5 8-11V5l-8-3-8 3v6c0 6.5 8 11 8 11Z",
+    title: "Verified Sellers",
+    text: "Every product is checked before it reaches our shelves.",
+  },
+];
+
+export default function HomePage() {
+  const router = useRouter();
+  const { count } = useCart();
+  const { showToast } = useToast();
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState("");
+
+  const featured = products.filter((p) => p.isFeatured).slice(0, 6);
+  const bestSellers = products.filter((p) => p.isBestSeller).slice(0, 4);
+  const newArrivals = products.filter((p) => p.isNew).slice(0, 4);
+  const cats = categoryList.map((category) => ({
+    category,
+    count: products.filter((p) => p.category === category).length,
+  }));
+
+  const onSubmitNewsletter = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmed = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    setError("");
+    try {
+      const list: string[] = JSON.parse(localStorage.getItem("newsletter") || "[]");
+      list.push(trimmed);
+      localStorage.setItem("newsletter", JSON.stringify(list));
+    } catch {
+      // ignore
+    }
+    setEmail("");
+    showToast("Thanks! You are subscribed to our updates.");
+  };
+
   return (
     <div className="min-h-screen flex flex-col">
+      <a href="#main-content" className="skip-link">Skip to content</a>
       <Navbar />
 
-      {/* Hero */}
-      <section className="hero-gradient">
-        <div className="container-narrow">
-          <div className="hero-content py-24 md:py-32">
-            <div className="max-w-2xl">
-              <span className="badge badge-gold mb-6">New Collection 2025</span>
-              <h1 className="text-4xl md:text-6xl font-extrabold text-[var(--wp-color-heading)] leading-tight mb-6">
-                Discover Premium
-                <span className="text-[var(--wp-color-primary)]"> Products</span>
-                <br />at Your Doorstep
+      <main id="main-content" className="flex-1">
+        <section className="hero">
+          <div className="hero__media">
+            <Image
+              src="/images/hero/hero.jpg"
+              alt="Premium fashion and electronics collection at Marwat Shop"
+              width={1800}
+              height={1100}
+              priority
+            />
+          </div>
+          <div className="container-narrow">
+            <div className="hero__content">
+              <span className="badge badge-gold">New Collection · 2025</span>
+              <h1 className="mt-4 text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold leading-tight" style={{ letterSpacing: "-0.03em" }}>
+                Discover Your Style. <span style={{ color: "#FEB200" }}>Shop Smarter.</span>
               </h1>
-              <p className="text-lg text-[var(--wp-color-body)] mb-8 max-w-lg leading-relaxed">
-                Handpicked electronics, fashion, and home essentials — delivered with care to your doorstep.
+              <p className="mt-5 max-w-xl text-base sm:text-lg" style={{ color: "#dbe0ee", lineHeight: 1.75 }}>
+                Explore quality products across fashion, electronics and everyday essentials at Marwat Shop.
               </p>
-              <div className="flex flex-wrap gap-4">
-                <Link href="/shop" className="btn-primary">
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Link href="/shop" className="btn btn-gold btn-lg">
                   Shop Now
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 12h14M13 6l6 6-6 6" />
                   </svg>
                 </Link>
-                <Link href="/shop" className="btn-secondary">
-                  Browse Categories
+                <Link href="/shop#categories" className="btn btn-outline btn-lg" style={{ color: "#fff", borderColor: "rgba(255,255,255,0.35)" }}>
+                  Explore Categories
+                </Link>
+              </div>
+              <div className="mt-8 flex flex-wrap gap-6 text-sm">
+                <div>
+                  <p className="font-extrabold text-white" style={{ fontSize: "var(--text-lg)" }}>20+</p>
+                  <p style={{ color: "#b9c1d6" }}>Curated products</p>
+                </div>
+                <div>
+                  <p className="font-extrabold text-white" style={{ fontSize: "var(--text-lg)" }}>2–4 days</p>
+                  <p style={{ color: "#b9c1d6" }}>Delivery in major cities</p>
+                </div>
+                <div>
+                  <p className="font-extrabold text-white" style={{ fontSize: "var(--text-lg)" }}>30 days</p>
+                  <p style={{ color: "#b9c1d6" }}>Easy returns</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="section-sm" style={{ background: "var(--brand-surface)" }}>
+          <div className="container-narrow">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {benefits.map((benefit) => (
+                <div
+                  key={benefit.title}
+                  className="flex items-start gap-4 p-4 rounded-xl bg-white border"
+                  style={{ borderColor: "var(--brand-line)" }}
+                >
+                  <span
+                    className="flex items-center justify-center flex-shrink-0"
+                    style={{ width: 44, height: 44, borderRadius: 12, background: "rgba(242,66,180,0.12)", color: "#d92a9e" }}
+                  >
+                    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d={benefit.icon} />
+                    </svg>
+                  </span>
+                  <div>
+                    <p className="font-bold text-sm" style={{ color: "var(--brand-navy)" }}>{benefit.title}</p>
+                    <p className="text-xs mt-1" style={{ color: "var(--brand-muted)", lineHeight: 1.6 }}>{benefit.text}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="categories" className="section">
+          <div className="container-app">
+            <div className="section-head">
+              <div>
+                <h2 className="section-head-title">Shop by <span>Category</span></h2>
+                <p className="section-head-sub">Explore our curated collections — from everyday essentials to new arrivals.</p>
+              </div>
+              <Link href="/shop" className="section-head-link">
+                View all products
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+              {cats.map((item) => {
+                const image = `/images/categories/${item.category.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.jpg`;
+                return (
+                  <Link key={item.category} href={`/shop?category=${encodeURIComponent(item.category)}`} className="category-card">
+                    <div className="category-card__media">
+                      <Image src={image} alt={item.category} width={600} height={450} loading="lazy" className="object-cover" />
+                    </div>
+                    <div className="category-card__body">
+                      <span className="category-card__name">{item.category}</span>
+                      <span className="category-card__count">{item.count} items</span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        <section className="section" style={{ background: "var(--brand-surface)" }}>
+          <div className="container-app">
+            <div className="section-head">
+              <div>
+                <h2 className="section-head-title">Featured <span>Products</span></h2>
+                <p className="section-head-sub">Handpicked picks our customers love — with real prices in PKR.</p>
+              </div>
+              <Link href="/shop?sort=featured" className="section-head-link">
+                See all products
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-5">
+              {featured.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="section-sm">
+          <div className="container-app">
+            <div className="promo-banner">
+              <Image
+                src="/images/promo/promo.jpg"
+                alt="Cash on Delivery and free shipping promotion"
+                width={1600}
+                height={900}
+                loading="lazy"
+                className="object-cover"
+              />
+              <div className="promo-banner__content">
+                <span className="badge badge-pink">Limited time</span>
+                <h2 className="text-2xl md:text-4xl font-extrabold" style={{ letterSpacing: "-0.02em" }}>
+                  Free delivery on orders over Rs. 5,000
+                </h2>
+                <p className="max-w-xl text-sm md:text-base" style={{ color: "#dbe0ee" }}>
+                  Add eligible items to your cart and choose Cash on Delivery at checkout. Returns are simple — pick them up at your door.
+                </p>
+                <Link href="/shop" className="btn btn-primary mt-2">
+                  Start Your Order
                 </Link>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Categories */}
-      <section className="py-16">
-        <div className="container-narrow">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl md:text-4xl font-bold text-[var(--wp-color-heading)] mb-3">Shop by Category</h2>
-            <p className="text-[var(--wp-color-body)] max-w-md mx-auto">Explore our curated collections across electronics, fashion, and home.</p>
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-6">
-            {[
-              { name: "Electronics", icon: "📱", color: "from-blue-500 to-indigo-600", count: "120+ Products" },
-              { name: "Fashion", icon: "👗", color: "from-pink-500 to-rose-600", count: "85+ Products" },
-              { name: "Home", icon: "🏠", color: "from-amber-500 to-orange-600", count: "60+ Products" },
-            ].map((cat) => (
-              <Link key={cat.name} href="/shop" className="card p-8 text-center group cursor-pointer">
-                <div className={`w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br ${cat.color} flex items-center justify-center text-3xl shadow-lg group-hover:scale-110 transition-transform`}>
-                  {cat.icon}
-                </div>
-                <h3 className="text-lg font-bold text-[var(--wp-color-heading)] mb-1">{cat.name}</h3>
-                <p className="text-sm text-[var(--wp-color-body)]">{cat.count}</p>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Trust badges */}
-      <section className="py-12 bg-[var(--wp-color-surface)]">
-        <div className="container-narrow">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-            {[
-              { icon: "🚚", title: "Free Shipping", desc: "On orders over $50" },
-              { icon: "🔒", title: "Secure Payment", desc: "100% secure checkout" },
-              { icon: "↩️", title: "Easy Returns", desc: "30-day return policy" },
-              { icon: "💬", title: "24/7 Support", desc: "Dedicated support" },
-            ].map((item) => (
-              <div key={item.title} className="flex items-center gap-4 p-4">
-                <div className="w-12 h-12 rounded-xl bg-[var(--wp-color-secondary-accent)] border border-[var(--wp-color-outline)] flex items-center justify-center text-2xl flex-shrink-0">
-                  {item.icon}
-                </div>
-                <div>
-                  <h4 className="font-semibold text-[var(--wp-color-heading)] text-sm">{item.title}</h4>
-                  <p className="text-xs text-[var(--wp-color-body)]">{item.desc}</p>
-                </div>
+        <section className="section">
+          <div className="container-app">
+            <div className="section-head">
+              <div>
+                <h2 className="section-head-title">Best <span>Sellers</span></h2>
+                <p className="section-head-sub">The most ordered items this month — updated from our order records.</p>
               </div>
-            ))}
+              <Link href="/shop?sort=bestseller" className="section-head-link">
+                View best sellers
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {bestSellers.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+
+        <section className="section-sm" style={{ background: "var(--brand-surface)" }}>
+          <div className="container-app">
+            <div className="section-head">
+              <div>
+                <h2 className="section-head-title">New <span>Arrivals</span></h2>
+                <p className="section-head-sub">Freshly added products — stock updates as orders come in.</p>
+              </div>
+              <Link href="/shop?sort=newest" className="section-head-link">
+                See everything new
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {newArrivals.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section id="about" className="section">
+          <div className="container-app">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+              <div>
+                <h2 className="text-3xl md:text-4xl font-extrabold" style={{ color: "var(--brand-navy)", letterSpacing: "-0.02em" }}>
+                  Shopping that fits your <span style={{ color: "var(--brand-pink)" }}>everyday</span>
+                </h2>
+                <p className="mt-5 leading-relaxed" style={{ color: "var(--brand-body)" }}>
+                  Marwat Shop brings curated fashion, electronics and home essentials to one place. We keep
+                  prices honest, list real stock, and let you pay by cash on delivery if you prefer.
+                </p>
+                <ul className="mt-6 space-y-3" style={{ color: "var(--brand-body)" }}>
+                  {[
+                    "Clear product details and real stock counts on every item",
+                    "Transparent prices in PKR — no surprise charges at checkout",
+                    "Cash on Delivery on all orders, plus bank transfer",
+                  ].map((item) => (
+                    <li key={item} className="flex items-start gap-3">
+                      <span style={{ color: "var(--brand-pink)", fontWeight: 800 }}>✓</span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+                <Link href="/shop" className="btn btn-primary mt-8">Browse the shop</Link>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                {[
+                  { value: "20+", label: "Products" },
+                  { value: "10", label: "Categories" },
+                  { value: "Rs. 5,000", label: "Free delivery threshold" },
+                  { value: "30 days", label: "Returns window" },
+                ].map((stat) => (
+                  <div key={stat.label} className="p-6 rounded-2xl text-center" style={{ background: "var(--brand-surface)", border: "1px solid var(--brand-line)" }}>
+                    <p className="font-extrabold" style={{ fontSize: "var(--text-2xl)", color: "var(--brand-pink)", letterSpacing: "-0.02em" }}>{stat.value}</p>
+                    <p className="text-sm mt-1" style={{ color: "var(--brand-muted)" }}>{stat.label}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="newsletter" className="section-sm" style={{ background: "var(--brand-navy)" }}>
+          <div className="container-app">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
+              <div>
+                <h2 className="text-2xl md:text-3xl font-extrabold text-white" style={{ letterSpacing: "-0.02em" }}>
+                  Get new arrivals &amp; offers
+                </h2>
+                <p className="mt-2 text-sm" style={{ color: "#b9c1d6" }}>
+                  Subscribe once. We send updates about new products — no spam, unsubscribe anytime.
+                </p>
+              </div>
+              <form onSubmit={onSubmitNewsletter} className="flex flex-col sm:flex-row gap-3" noValidate>
+                <div className="flex-1">
+                  <label htmlFor="newsletter-email" className="sr-only">Email address</label>
+                  <input
+                    id="newsletter-email"
+                    type="email"
+                    value={email}
+                    onChange={(event) => {
+                      setEmail(event.target.value);
+                      if (error) setError("");
+                    }}
+                    placeholder="you@example.com"
+                    className="input"
+                    aria-invalid={error ? "true" : "false"}
+                    aria-describedby={error ? "newsletter-error" : undefined}
+                  />
+                  {error && (
+                    <p id="newsletter-error" className="input-error mt-1">{error}</p>
+                  )}
+                </div>
+                <button type="submit" className="btn btn-gold btn-lg">Subscribe</button>
+              </form>
+            </div>
+          </div>
+        </section>
+      </main>
 
       <Footer />
     </div>
