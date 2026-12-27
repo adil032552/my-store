@@ -1,14 +1,17 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { products, type Product } from "@/data/products";
+import { useCart } from "@/lib/cart-context";
 
 export default function ShopPage() {
   const [filteredProducts, setFilteredProducts] = useState<Product[]>(products);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
+  const { addToCart } = useCart();
 
   React.useEffect(() => {
     const handleSearch = () => {
@@ -112,7 +115,7 @@ export default function ShopPage() {
               </div>
               <div className="p-2 bg-indigo-50 dark:bg-indigo-950">
                 <button
-                  onClick={() => alert(`Add ${product.name} to cart`)}
+                  onClick={() => addToCart({ productId: product.id, name: product.name, price: product.price, image: product.image })}
                   className="w-full bg-indigo-600 text-white text-sm font-medium rounded-lg py-1.5 hover:bg-indigo-700 transition-colors"
                 >
                   Add to Cart
