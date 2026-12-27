@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { notFound } from "next/navigation";
+import { notFound, useParams } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ProductCard from "@/components/ProductCard";
@@ -15,7 +15,8 @@ import { discountPercent, formatPKR, formatPKRSign, getShippingFee } from "@/lib
 
 type Props = { params: { id: string } };
 
-export default function ProductDetailPage({ params }: Props) {
+export default function ProductDetailPage() {
+  const params = useParams<{ id: string }>();
   const product = getProductById(params.id);
 
   if (!product) notFound();
