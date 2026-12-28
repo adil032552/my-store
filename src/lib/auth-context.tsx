@@ -1,69 +1,95 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 
 export type User = {
+  id?: string;
   email: string;
   name: string;
+  role?: "CUSTOMER" | "ADMIN";
+  phone?: string | null;
 };
 
 type AuthContextType = {
   user: User | null;
-  login: (email: string, password: string) => boolean;
-  signup: (name: string, email: string, password: string) => boolean;
-  logout: () => void;
+  loading: boolean;
+  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  signup: (name: string, email: string, password: string, phone?: string) => Promise<{ success: boolean; error?: string }>;
+  logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const refreshUser = useCallback(async () => {
     try {
-      const saved = localStorage.getItem("auth_user");
-      if (saved) setUser(JSON.parse(saved));
-    } catch {}
+      const res = await fetch("/api/auth/me", { method: "GET", cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setUser(data.user ?? null);
+      } else {
+        setUser(null);
+      }
+    } catch {
+      setUser(null);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const login = (email: string, password: string) => {
+  useEffect(() => {
+    refreshUser();
+  }, [refreshUser]);
+
+  const login = async (email: string, password: string) => {
     try {
-      const users = JSON.parse(localStorage.getItem("users") || "[]");
-      const found = users.find((u: any) => u.email === email && u.password === password);
-      if (found) {
-        const u = { email: found.email, name: found.name };
-        setUser(u);
-        localStorage.setItem("auth_user", JSON.stringify(u));
-        return true;
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { success: false, error: data.error || "Login failed." };
       }
-      return false;
-    } catch {
-      return false;
+      setUser(data.user);
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || "Network error during login." };
     }
   };
 
-  const signup = (name: string, email: string, password: string) => {
+  const signup = async (name: string, email: string, password: string, phone?: string) => {
     try {
-      const users = JSON.parse(localStorage.getItem("users") || "[]");
-      if (users.find((u: any) => u.email === email)) return false;
-      users.push({ name, email, password });
-      localStorage.setItem("users", JSON.stringify(users));
-      const u = { email, name };
-      setUser(u);
-      localStorage.setItem("auth_user", JSON.stringify(u));
-      return true;
-    } catch {
-      return false;
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, password, phone }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { success: false, error: data.error || "Registration failed." };
+      }
+      setUser(data.user);
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || "Network error during registration." };
     }
   };
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {}
     setUser(null);
-    localStorage.removeItem("auth_user");
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, signup, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

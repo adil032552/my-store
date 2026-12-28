@@ -3,14 +3,14 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import type { Product } from "@/data/products";
+import type { StoreProduct } from "@/lib/catalog";
 import { useCart } from "@/lib/cart-context";
 import { useWishlist } from "@/lib/wishlist-context";
 import { useToast } from "@/lib/toast-context";
 import { discountPercent, formatPKRSign, formatPKR } from "@/lib/format";
 
 type QuickViewProps = {
-  product: Product;
+  product: StoreProduct;
   onClose: () => void;
 };
 
@@ -58,7 +58,7 @@ function QuickView({ product, onClose }: QuickViewProps) {
               <span className="text-2xl font-extrabold" style={{ color: "var(--brand-navy)" }}>
                 {formatPKRSign(product.price)}
               </span>
-              {product.originalPrice > product.price && (
+              {product.originalPrice !== null && product.originalPrice > product.price && (
                 <>
                   <span className="text-sm line-through" style={{ color: "var(--brand-muted)" }}>
                     {formatPKR(product.originalPrice)}
@@ -100,14 +100,14 @@ function QuickView({ product, onClose }: QuickViewProps) {
   );
 }
 
-export default function ProductCard({ product }: { product: Product }) {
+export default function ProductCard({ product }: { product: StoreProduct }) {
   const { addToCart } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { showToast } = useToast();
   const [quickView, setQuickView] = useState(false);
 
   const wishlisted = isWishlisted(product.id);
-  const off = discountPercent(product.price, product.originalPrice);
+  const off = product.originalPrice ? discountPercent(product.price, product.originalPrice) : 0;
   const inStock = product.stock > 0;
 
   return (
@@ -200,7 +200,7 @@ export default function ProductCard({ product }: { product: Product }) {
 
           <div className="product-card__price">
             <span className="product-card__price-now">{formatPKRSign(product.price)}</span>
-            {product.originalPrice > product.price && (
+            {product.originalPrice !== null && product.originalPrice > product.price && (
               <span className="product-card__price-old">{formatPKR(product.originalPrice)}</span>
             )}
           </div>

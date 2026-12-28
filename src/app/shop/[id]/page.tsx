@@ -1,25 +1,81 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { notFound, useParams } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ProductCard from "@/components/ProductCard";
-import { getProductById, getRelatedProducts, type Product } from "@/data/products";
+import type { StoreProduct } from "@/lib/catalog";
 import { useCart } from "@/lib/cart-context";
 import { useWishlist } from "@/lib/wishlist-context";
 import { useToast } from "@/lib/toast-context";
 import { discountPercent, formatPKR, formatPKRSign, getShippingFee } from "@/lib/format";
 
-type Props = { params: { id: string } };
+type ProductVariant = {
+  id: string;
+  sku: string;
+  size: string | null;
+  color: string | null;
+  priceDelta: number;
+  stock: number;
+};
+
+type ProductResponse = {
+  product: {
+    id: string;
+    slug: string;
+    name: string;
+    description: string;
+    shortDescription: string | null;
+    price: number;
+    originalPrice: number | null;
+    category: string;
+    image: string;
+    images: { url: string; altText: string | null; position: number }[];
+    rating: number;
+    reviewCount: number;
+    stock: number;
+    isFeatured: boolean;
+    isBestSeller: boolean;
+    variants: ProductVariant[];
+  };
+};
+
+const toStoreProduct = (p: ProductResponse["product"]): StoreProduct => ({
+  id: p.id,
+  slug: p.slug,
+  name: p.name,
+  description: p.description,
+  shortDescription: p.shortDescription ?? "",
+  price: p.price,
+  originalPrice: p.originalPrice ?? null,
+  discountPercent:
+    p.originalPrice && p.originalPrice > p.price
+      ? Math.round(((p.originalPrice - p.price) / p.originalPrice) * 100)
+      : 0,
+  category: p.category,
+  image: p.image,
+  images: p.images.map((image) => ({
+    url: image.url,
+    altText: image.altText ?? p.name ?? null,
+    position: image.position,
+  })),
+  rating: p.rating,
+  reviewCount: p.reviewCount,
+  stock: p.stock,
+  isFeatured: p.isFeatured ?? false,
+  isBestSeller: p.isBestSeller ?? false,
+});
 
 export default function ProductDetailPage() {
   const params = useParams<{ id: string }>();
-  const product = getProductById(params.id);
-
-  if (!product) notFound();
+  const [product, setProduct] = useState<StoreProduct | null>(null);
+  const [productVariants, setProductVariants] = useState<ProductVariant[]>([]);
+  const [related, setRelated] = useState<StoreProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [shouldNotFound, setShouldNotFound] = useState(false);
 
   const { addToCart } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
@@ -27,16 +83,110 @@ export default function ProductDetailPage() {
 
   const [activeImage, setActiveImage] = useState(0);
   const [qty, setQty] = useState(1);
-  const [size, setSize] = useState<string>(product.sizes?.[0] ?? "");
-  const [color, setColor] = useState<string>(product.colors?.[0] ?? "");
+  const [size, setSize] = useState<string>("");
+  const [color, setColor] = useState<string>("");
   const [notes, setNotes] = useState("");
 
-  const images = product.images.length > 0 ? product.images : [product.image];
-  const off = discountPercent(product.price, product.originalPrice);
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      try {
+        // Next.js 15+: params is a promise, must be awaited
+        const { id } = await params;
+        const res = await fetch(`/api/products/${encodeURIComponent(id)}`, {
+          cache: "no-store",
+        });
+
+        if (res.status === 404) {
+          if (!cancelled) {
+            setLoading(false);
+            setShouldNotFound(true);
+          }
+          return;
+        }
+
+        if (!res.ok) {
+          throw new Error("Failed to load product.");
+        }
+
+        const data: ProductResponse = await res.json();
+        const storeProduct = toStoreProduct(data.product);
+
+        // Fetch related products from the same category
+        try {
+          const relRes = await fetch(`/api/products?limit=48`, {
+            cache: "no-store",
+          });
+          if (relRes.ok) {
+            const relData = await relRes.json();
+            const relatedItems: StoreProduct[] = (relData.items ?? []).filter(
+              (p: StoreProduct) => p.category === storeProduct.category && p.id !== storeProduct.id
+            );
+            setRelated(relatedItems.slice(0, 4));
+          }
+        } catch {
+          // Related products are optional; ignore errors.
+        }
+
+        if (!cancelled) {
+          setProduct(storeProduct);
+          setProductVariants(data.product.variants ?? []);
+          setLoading(false);
+
+          const sizes = [
+            ...new Set(data.product.variants.map((v) => v.size).filter(Boolean)),
+          ] as string[];
+          const colors = [
+            ...new Set(data.product.variants.map((v) => v.color).filter(Boolean)),
+          ] as string[];
+          if (sizes.length > 0) setSize(sizes[0]);
+          if (colors.length > 0) setColor(colors[0]);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setLoading(false);
+          setShouldNotFound(true);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [params]);
+
+  if (shouldNotFound) {
+    notFound();
+  }
+
+  if (loading || !product) {
+    return (
+      <div className="min-h-screen flex flex-col">
+        <Navbar />
+        <main className="flex-1">
+          <div className="container-narrow py-12">
+            <p className="text-center" style={{ color: "var(--brand-muted)" }}>
+              Loading product…
+            </p>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  const imageUrls: string[] = product.images.map((img) => img.url);
+  const off = discountPercent(product.price, product.originalPrice ?? 0);
   const inStock = product.stock > 0;
-  const shipping = getShippingFee(product.price);
-  const related = getRelatedProducts(product).slice(0, 4);
   const wishlisted = isWishlisted(product.id);
+
+  const sizes = [
+    ...new Set(productVariants.map((v) => v.size).filter(Boolean)),
+  ] as string[];
+  const colors = [
+    ...new Set(productVariants.map((v) => v.color).filter(Boolean)),
+  ] as string[];
 
   const addToCartHandler = () => {
     if (!inStock) {
@@ -76,7 +226,7 @@ export default function ProductDetailPage() {
             <div>
               <div className="overflow-hidden rounded-2xl bg-[var(--brand-surface)] border" style={{ borderColor: "var(--brand-line)" }}>
                 <Image
-                  src={images[activeImage] ?? product.image}
+                  src={imageUrls[activeImage] ?? product.image}
                   alt={product.name}
                   width={900}
                   height={900}
@@ -84,9 +234,9 @@ export default function ProductDetailPage() {
                   className="w-full h-auto object-cover"
                 />
               </div>
-              {images.length > 1 && (
+              {imageUrls.length > 1 && (
                 <div className="mt-4 grid grid-cols-4 gap-3">
-                  {images.map((image, index) => (
+                  {imageUrls.map((image, index) => (
                     <button
                       key={`${image}-${index}`}
                       type="button"
@@ -94,9 +244,17 @@ export default function ProductDetailPage() {
                       aria-label={`View image ${index + 1}`}
                       aria-pressed={index === activeImage}
                       className="overflow-hidden rounded-xl border-2 bg-[var(--brand-surface)]"
-                      style={{ borderColor: index === activeImage ? "var(--brand-pink)" : "var(--brand-line)" }}
+                      style={{
+                        borderColor: index === activeImage ? "var(--brand-pink)" : "var(--brand-line)",
+                      }}
                     >
-                      <Image src={image} alt={`${product.name} view ${index + 1}`} width={200} height={200} className="w-full h-20 object-cover" />
+                      <Image
+                        src={image}
+                        alt={`${product.name} view ${index + 1}`}
+                        width={200}
+                        height={200}
+                        className="w-full h-20 object-cover"
+                      />
                     </button>
                   ))}
                 </div>
@@ -130,7 +288,7 @@ export default function ProductDetailPage() {
                 <span className="text-3xl font-extrabold" style={{ color: "var(--brand-navy)" }}>
                   {formatPKRSign(product.price)}
                 </span>
-                {product.originalPrice > product.price && (
+                {product.originalPrice !== null && product.originalPrice > product.price && (
                   <>
                     <span className="text-base line-through" style={{ color: "var(--brand-muted)" }}>
                       {formatPKR(product.originalPrice)}
@@ -146,18 +304,22 @@ export default function ProductDetailPage() {
                 {product.description}
               </p>
 
-              {product.sizes && product.sizes.length > 0 && (
+              {sizes.length > 0 && (
                 <div className="mt-6">
                   <p className="label">Size</p>
                   <div className="mt-2 flex flex-wrap gap-2">
-                    {product.sizes.map((option) => (
+                    {sizes.map((option) => (
                       <button
                         key={option}
                         type="button"
                         onClick={() => setSize(option)}
                         aria-pressed={size === option}
                         className="chip"
-                        style={size === option ? { borderColor: "var(--brand-pink)", color: "var(--brand-pink)", background: "rgba(242,66,180,0.08)" } : undefined}
+                        style={{
+                          borderColor: size === option ? "var(--brand-pink)" : undefined,
+                          color: size === option ? "var(--brand-pink)" : undefined,
+                          background: size === option ? "rgba(242,66,180,0.08)" : undefined,
+                        }}
                       >
                         {option}
                       </button>
@@ -166,18 +328,22 @@ export default function ProductDetailPage() {
                 </div>
               )}
 
-              {product.colors && product.colors.length > 0 && (
+              {colors.length > 0 && (
                 <div className="mt-4">
                   <p className="label">Color</p>
                   <div className="mt-2 flex flex-wrap gap-2">
-                    {product.colors.map((option) => (
+                    {colors.map((option) => (
                       <button
                         key={option}
                         type="button"
                         onClick={() => setColor(option)}
                         aria-pressed={color === option}
                         className="chip"
-                        style={color === option ? { borderColor: "var(--brand-pink)", color: "var(--brand-pink)", background: "rgba(242,66,180,0.08)" } : undefined}
+                        style={{
+                          borderColor: color === option ? "var(--brand-pink)" : undefined,
+                          color: color === option ? "var(--brand-pink)" : undefined,
+                          background: color === option ? "rgba(242,66,180,0.08)" : undefined,
+                        }}
                       >
                         {option}
                       </button>
@@ -262,9 +428,21 @@ export default function ProductDetailPage() {
 
               <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {[
-                  { icon: "M3 10h18M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z", title: "Cash on Delivery", text: "Pay on delivery" },
-                  { icon: "M4 7h16M4 12h16M4 17h10", title: "Fast Delivery", text: "2–4 days in major cities" },
-                  { icon: "M3 10h18M7 15v5m5-5v5m5-5v5", title: "Easy Returns", text: "30-day return window" },
+                  {
+                    icon: "M3 10h18M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z",
+                    title: "Cash on Delivery",
+                    text: "Pay on delivery",
+                  },
+                  {
+                    icon: "M4 7h16M4 12h16M4 17h10",
+                    title: "Fast Delivery",
+                    text: "2–4 days in major cities",
+                  },
+                  {
+                    icon: "M3 10h18M7 15v5m5-5v5m5-5v5",
+                    title: "Easy Returns",
+                    text: "30-day return window",
+                  },
                 ].map((item) => (
                   <div key={item.title} className="rounded-xl border p-4" style={{ borderColor: "var(--brand-line)", background: "var(--brand-surface)" }}>
                     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--brand-pink)" }}>
@@ -275,20 +453,6 @@ export default function ProductDetailPage() {
                   </div>
                 ))}
               </div>
-
-              {product.specs && product.specs.length > 0 && (
-                <div className="mt-6">
-                  <h2 className="font-extrabold" style={{ color: "var(--brand-navy)" }}>Specifications</h2>
-                  <dl className="mt-3 divide-y rounded-xl border" style={{ borderColor: "var(--brand-line)" }}>
-                    {product.specs.map((spec) => (
-                      <div key={spec.label} className="flex justify-between gap-4 px-4 py-3 text-sm">
-                        <dt style={{ color: "var(--brand-muted)" }}>{spec.label}</dt>
-                        <dd className="text-right font-medium" style={{ color: "var(--brand-navy)" }}>{spec.value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
-              )}
 
               <div className="mt-6">
                 <label className="label" htmlFor="pd-notes">Delivery notes (optional)</label>

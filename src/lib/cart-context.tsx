@@ -1,81 +1,127 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 
 export type CartItem = {
+  id?: string;
   productId: string;
   name: string;
   price: number;
   image: string;
   quantity: number;
+  stock?: number;
+  available?: boolean;
 };
 
 type CartContextType = {
   items: CartItem[];
-  addToCart: (item: Omit<CartItem, "quantity">, qty?: number) => void;
-  removeFromCart: (productId: string) => void;
-  updateQuantity: (productId: string, qty: number) => void;
-  clearCart: () => void;
+  addToCart: (item: Omit<CartItem, "quantity">, qty?: number) => Promise<void>;
+  removeFromCart: (productId: string) => Promise<void>;
+  updateQuantity: (productId: string, qty: number) => Promise<void>;
+  clearCart: () => Promise<void>;
   total: number;
   count: number;
+  shippingFee: number;
+  loading: boolean;
 };
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [count, setCount] = useState(0);
+  const [shippingFee, setShippingFee] = useState(0);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const fetchCart = useCallback(async () => {
     try {
-      const saved = localStorage.getItem("cart");
-      if (saved) setItems(JSON.parse(saved));
-    } catch {}
+      const res = await fetch("/api/cart", { method: "GET", cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setItems(data.items ?? []);
+        setTotal(data.total ?? 0);
+        setCount(data.count ?? 0);
+        setShippingFee(data.shippingFee ?? 0);
+      }
+    } catch {
+      // offline fallback
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
+    fetchCart();
+  }, [fetchCart]);
+
+  const addToCart = async (item: Omit<CartItem, "quantity">, qty = 1) => {
     try {
-      localStorage.setItem("cart", JSON.stringify(items));
-    } catch {}
-  }, [items]);
-
-  const addToCart = (item: Omit<CartItem, "quantity">, qty = 1) => {
-    setItems((prev) => {
-      const existing = prev.find((i) => i.productId === item.productId);
-      if (existing) {
-        return prev.map((i) =>
-          i.productId === item.productId
-            ? { ...i, quantity: i.quantity + qty }
-            : i
-        );
+      const res = await fetch("/api/cart/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: item.productId, quantity: qty }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setItems(data.items ?? []);
+        setTotal(data.total ?? 0);
+        setCount(data.count ?? 0);
+        setShippingFee(data.shippingFee ?? 0);
       }
-      return [...prev, { ...item, quantity: qty }];
-    });
+    } catch {}
   };
 
-  const removeFromCart = (productId: string) => {
-    setItems((prev) => prev.filter((i) => i.productId !== productId));
+  const removeFromCart = async (productId: string) => {
+    try {
+      const res = await fetch("/api/cart/items", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setItems(data.items ?? []);
+        setTotal(data.total ?? 0);
+        setCount(data.count ?? 0);
+        setShippingFee(data.shippingFee ?? 0);
+      }
+    } catch {}
   };
 
-  const updateQuantity = (productId: string, qty: number) => {
-    if (qty <= 0) {
-      removeFromCart(productId);
-      return;
-    }
-    setItems((prev) =>
-      prev.map((i) =>
-        i.productId === productId ? { ...i, quantity: qty } : i
-      )
-    );
+  const updateQuantity = async (productId: string, qty: number) => {
+    try {
+      const res = await fetch("/api/cart/items", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId, quantity: qty }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setItems(data.items ?? []);
+        setTotal(data.total ?? 0);
+        setCount(data.count ?? 0);
+        setShippingFee(data.shippingFee ?? 0);
+      }
+    } catch {}
   };
 
-  const clearCart = () => setItems([]);
-
-  const total = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
-  const count = items.reduce((sum, i) => sum + i.quantity, 0);
+  const clearCart = async () => {
+    try {
+      const res = await fetch("/api/cart", { method: "DELETE" });
+      if (res.ok) {
+        const data = await res.json();
+        setItems(data.items ?? []);
+        setTotal(data.total ?? 0);
+        setCount(data.count ?? 0);
+        setShippingFee(data.shippingFee ?? 0);
+      }
+    } catch {}
+  };
 
   return (
     <CartContext.Provider
-      value={{ items, addToCart, removeFromCart, updateQuantity, clearCart, total, count }}
+      value={{ items, addToCart, removeFromCart, updateQuantity, clearCart, total, count, shippingFee, loading }}
     >
       {children}
     </CartContext.Provider>

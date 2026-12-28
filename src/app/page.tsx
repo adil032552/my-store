@@ -1,16 +1,17 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ProductCard from "@/components/ProductCard";
-import { products, categoryList, type Product } from "@/data/products";
+import type { StoreProduct } from "@/lib/catalog";
 import { useCart } from "@/lib/cart-context";
 import { useToast } from "@/lib/toast-context";
 import { formatPKR } from "@/lib/format";
+import { SITE_CONFIG } from "@/lib/site-config";
 
 const benefits = [
   {
@@ -41,14 +42,43 @@ export default function HomePage() {
   const { showToast } = useToast();
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
+  const [featured, setFeatured] = useState<StoreProduct[]>([]);
+  const [bestSellers, setBestSellers] = useState<StoreProduct[]>([]);
+  const [newArrivals, setNewArrivals] = useState<StoreProduct[]>([]);
+  const [cats, setCats] = useState<Array<{ category: string; count: number }>>([]);
+  const [loading, setLoading] = useState(true);
 
-  const featured = products.filter((p) => p.isFeatured).slice(0, 6);
-  const bestSellers = products.filter((p) => p.isBestSeller).slice(0, 4);
-  const newArrivals = products.filter((p) => p.isNew).slice(0, 4);
-  const cats = categoryList.map((category) => ({
-    category,
-    count: products.filter((p) => p.category === category).length,
-  }));
+  useEffect(() => {
+    const fetchHomeData = async () => {
+      try {
+        const [featuredRes, bestSellersRes, newArrivalsRes, categoriesRes] =
+          await Promise.all([
+            fetch("/api/products?sort=featured&limit=6", { cache: "no-store" }),
+            fetch("/api/products?sort=bestseller&limit=4", { cache: "no-store" }),
+            fetch("/api/products?sort=newest&limit=4", { cache: "no-store" }),
+            fetch("/api/categories", { cache: "no-store" }),
+          ]);
+
+        if (featuredRes.ok) setFeatured((await featuredRes.json()).items ?? []);
+        if (bestSellersRes.ok) setBestSellers((await bestSellersRes.json()).items ?? []);
+        if (newArrivalsRes.ok) setNewArrivals((await newArrivalsRes.json()).items ?? []);
+        if (categoriesRes.ok) {
+          const data = await categoriesRes.json();
+          const categories = (data.categories ?? []).map((c: any) => ({
+            category: c.name,
+            count: c._count?.products ?? c.productCount ?? 0,
+          }));
+          setCats(categories.filter((c: any) => c.count > 0));
+        }
+      } catch {
+        // ignore, keep empty arrays
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchHomeData();
+  }, []);
 
   const onSubmitNewsletter = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -87,7 +117,7 @@ export default function HomePage() {
           </div>
           <div className="container-narrow">
             <div className="hero__content">
-              <span className="badge badge-gold">New Collection · 2025</span>
+              <span className="badge badge-gold">{SITE_CONFIG.heroBadge}</span>
               <h1 className="mt-4 text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold leading-tight" style={{ letterSpacing: "-0.03em" }}>
                 Discover Your Style. <span style={{ color: "#FEB200" }}>Shop Smarter.</span>
               </h1>
@@ -166,7 +196,8 @@ export default function HomePage() {
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
               {cats.map((item) => {
-                const image = `/images/categories/${item.category.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.jpg`;
+                const slug = item.category.toLowerCase().replace(/ & /g, "-").replace(/[^a-z0-9]+/g, "-");
+                const image = `/images/categories/${slug}.jpg`;
                 return (
                   <Link key={item.category} href={`/shop?category=${encodeURIComponent(item.category)}`} className="category-card">
                     <div className="category-card__media">
@@ -174,7 +205,7 @@ export default function HomePage() {
                     </div>
                     <div className="category-card__body">
                       <span className="category-card__name">{item.category}</span>
-                      <span className="category-card__count">{item.count} items</span>
+                      <span className="category-card__count">{item.count} {item.count === 1 ? "item" : "items"}</span>
                     </div>
                   </Link>
                 );

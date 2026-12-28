@@ -7,57 +7,130 @@ import Footer from "@/components/Footer";
 import { useAuth } from "@/lib/auth-context";
 import { useWishlist } from "@/lib/wishlist-context";
 import { useCart } from "@/lib/cart-context";
-import { getProductById, products, type Product } from "@/data/products";
+import { getProductById, type Product } from "@/data/products";
 import { formatPKR, formatPKRSign } from "@/lib/format";
 
-type AccountTab = "profile" | "orders" | "addresses" | "settings" | "wishlist";
+type AccountTab = "profile" | "orders" | "addresses" | "wishlist" | "settings";
+
+type OrderSummary = {
+  id: string;
+  orderNumber: string;
+  total: number;
+  status: string;
+  paymentStatus: string;
+  createdAt: string;
+  items?: Array<{
+    productName: string;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
+  }>;
+};
+
+type Address = {
+  id: string;
+  type: string;
+  fullName: string;
+  phone: string;
+  address1: string;
+  address2: string | null;
+  city: string;
+  province: string;
+  postalCode: string | null;
+  country: string;
+  isDefault: boolean;
+  createdAt: string;
+};
 
 export default function AccountPage() {
   const { user, logout } = useAuth();
   const { items: wishlistIds } = useWishlist();
   const { items: cartItems } = useCart();
   const [tab, setTab] = useState<AccountTab>("profile");
-  const [orders, setOrders] = useState<Array<{ id: string; total: number; date: string; items: number; status: string }>>([]);
+  const [orders, setOrders] = useState<OrderSummary[]>([]);
+  const [addresses, setAddresses] = useState<Address[]>([]);
   const [name, setName] = useState(user?.name ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
+  const [phone, setPhone] = useState(user?.phone ?? "");
   const [message, setMessage] = useState("");
+  const [messageType, setMessageType] = useState<"success" | "error">("success");
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [loadingOrders, setLoadingOrders] = useState(false);
+  const [loadingAddresses, setLoadingAddresses] = useState(false);
 
-  useEffect(() => {
+  const fetchOrders = async () => {
     if (!user) return;
+    setLoadingOrders(true);
     try {
-      const raw = localStorage.getItem("orders");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setOrders(parsed.filter((order: any) => order.email === user.email));
-        }
+      const res = await fetch("/api/orders", { method: "GET", cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setOrders((data.orders ?? []).map((o: any) => ({
+          id: o.id,
+          orderNumber: o.orderNumber,
+          total: o.total,
+          status: o.status,
+          paymentStatus: o.paymentStatus,
+          createdAt: o.createdAt,
+          items: o.items,
+        })));
       }
     } catch {
-      // ignore malformed data
+      // ignore
+    } finally {
+      setLoadingOrders(false);
+    }
+  };
+
+  const fetchAddresses = async () => {
+    if (!user) return;
+    setLoadingAddresses(true);
+    try {
+      const res = await fetch("/api/addresses", { method: "GET", cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setAddresses(data.addresses ?? []);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingAddresses(false);
+    }
+  };
+
+  useEffect(() => {
+    if (user) {
+      fetchOrders();
+      fetchAddresses();
     }
   }, [user]);
 
-  const saveProfile = (event: React.FormEvent) => {
+  const saveProfile = async (event: React.FormEvent) => {
     event.preventDefault();
     if (name.trim().length < 3) {
       setMessage("Please enter a name with at least 3 characters.");
+      setMessageType("error");
       return;
     }
     setMessage("");
-    // The auth context keeps the profile in local storage only; here we update
-    // the persisted user record so the change survives a refresh.
     try {
-      const users = JSON.parse(localStorage.getItem("users") || "[]");
-      const updated = users.map((record: any) =>
-        record.email === user?.email ? { ...record, name: name.trim() } : record
-      );
-      localStorage.setItem("users", JSON.stringify(updated));
-      localStorage.setItem("auth_user", JSON.stringify({ email: user?.email, name: name.trim() }));
+      const res = await fetch("/api/auth/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim(), phone: phone.trim() || undefined }),
+      });
+      if (res.ok) {
+        setMessage("Profile updated successfully.");
+        setMessageType("success");
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setMessage(data.error || "Failed to update profile.");
+        setMessageType("error");
+      }
     } catch {
-      // ignore storage errors
+      setMessage("Network error. Please try again.");
+      setMessageType("error");
     }
-    setMessage("Profile updated.");
   };
 
   if (!user) {
@@ -145,6 +218,12 @@ export default function AccountPage() {
             </aside>
 
             <div className="bg-white rounded-xl border p-6" style={{ borderColor: "var(--brand-line)" }}>
+              {message && (
+                <p className="mb-4 text-sm" style={{ color: messageType === "success" ? "var(--brand-success)" : "var(--brand-danger)" }}>
+                  {message}
+                </p>
+              )}
+
               {tab === "profile" && (
                 <form onSubmit={saveProfile} className="space-y-4">
                   <h2 className="text-lg font-extrabold" style={{ color: "var(--brand-navy)" }}>Profile</h2>
@@ -162,8 +241,17 @@ export default function AccountPage() {
                       <label className="label" htmlFor="profile-email">Email</label>
                       <input id="profile-email" className="input" value={email} disabled />
                     </div>
+                    <div className="sm:col-span-2">
+                      <label className="label" htmlFor="profile-phone">Phone</label>
+                      <input
+                        id="profile-phone"
+                        className="input"
+                        value={phone}
+                        onChange={(event) => setPhone(event.target.value)}
+                        placeholder="03001234567"
+                      />
+                    </div>
                   </div>
-                  {message && <p className="text-sm" style={{ color: "var(--brand-success)" }}>{message}</p>}
                   <button type="submit" className="btn btn-primary">Save changes</button>
                 </form>
               )}
@@ -171,7 +259,9 @@ export default function AccountPage() {
               {tab === "orders" && (
                 <div>
                   <h2 className="text-lg font-extrabold" style={{ color: "var(--brand-navy)" }}>Orders</h2>
-                  {orders.length === 0 ? (
+                  {loadingOrders ? (
+                    <div className="mt-6 text-center py-8">Loading orders...</div>
+                  ) : orders.length === 0 ? (
                     <div className="mt-6 text-center py-12">
                       <p className="text-4xl mb-3">📦</p>
                       <p style={{ color: "var(--brand-muted)" }}>You have no orders yet.</p>
@@ -192,12 +282,14 @@ export default function AccountPage() {
                         <tbody>
                           {orders.map((order) => (
                             <tr key={order.id} style={{ borderTop: "1px solid var(--brand-line)" }}>
-                              <td className="py-3 font-semibold" style={{ color: "var(--brand-navy)" }}>{order.id}</td>
-                              <td className="py-3" style={{ color: "var(--brand-body)" }}>{new Date(order.date).toLocaleDateString()}</td>
-                              <td className="py-3" style={{ color: "var(--brand-body)" }}>{order.items}</td>
+                              <td className="py-3 font-semibold" style={{ color: "var(--brand-navy)" }}>{order.orderNumber}</td>
+                              <td className="py-3" style={{ color: "var(--brand-body)" }}>{new Date(order.createdAt).toLocaleDateString()}</td>
+                              <td className="py-3" style={{ color: "var(--brand-body)" }}>{order.items?.length ?? 0}</td>
                               <td className="py-3 font-semibold" style={{ color: "var(--brand-pink)" }}>{formatPKR(order.total)}</td>
                               <td className="py-3">
-                                <span className="badge badge-green">{order.status}</span>
+                                <span className={`badge ${order.status === "DELIVERED" ? "badge-green" : order.status === "CANCELLED" ? "badge-gray" : "badge-pink"}`}>
+                                  {order.status}
+                                </span>
                               </td>
                             </tr>
                           ))}
@@ -212,11 +304,37 @@ export default function AccountPage() {
                 <div>
                   <h2 className="text-lg font-extrabold" style={{ color: "var(--brand-navy)" }}>Addresses</h2>
                   <p className="mt-2 text-sm" style={{ color: "var(--brand-muted)" }}>
-                    Addresses you save during checkout appear here. This demo stores them in your browser.
+                    Saved delivery addresses for faster checkout.
                   </p>
-                  <p className="mt-6 rounded-xl bg-[var(--brand-surface)] p-4 text-sm" style={{ color: "var(--brand-body)" }}>
-                    No saved addresses yet — they are added automatically when you enter a delivery address at checkout.
-                  </p>
+                  {loadingAddresses ? (
+                    <div className="mt-6 text-center py-8">Loading addresses...</div>
+                  ) : addresses.length === 0 ? (
+                    <div className="mt-6 rounded-xl bg-[var(--brand-surface)] p-4 text-sm text-center" style={{ color: "var(--brand-body)" }}>
+                      No saved addresses yet — they are added automatically when you enter a delivery address at checkout.
+                    </div>
+                  ) : (
+                    <div className="mt-4 space-y-3">
+                      {addresses.map((addr) => (
+                        <div key={addr.id} className="rounded-xl border p-4" style={{ borderColor: "var(--brand-line)" }}>
+                          <div className="flex justify-between items-start mb-2">
+                            <span className="font-semibold text-sm" style={{ color: "var(--brand-navy)" }}>
+                              {addr.fullName}
+                            </span>
+                            {addr.isDefault && (
+                              <span className="badge badge-pink" style={{ fontSize: "var(--text-xs)" }}>Default</span>
+                            )}
+                          </div>
+                          <p className="text-sm text-[var(--brand-body)] mb-1">
+                            {addr.address1}{addr.address2 ? `, ${addr.address2}` : ""}<br />
+                            {addr.city}, {addr.province} {addr.postalCode ?? ""}, {addr.country}
+                          </p>
+                          <p className="text-xs" style={{ color: "var(--brand-muted)" }}>
+                            {addr.phone} · {addr.type.charAt(0).toUpperCase() + addr.type.slice(1)}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -251,29 +369,25 @@ export default function AccountPage() {
                   <div className="rounded-xl border p-4" style={{ borderColor: "var(--brand-line)" }}>
                     <p className="text-sm font-semibold" style={{ color: "var(--brand-navy)" }}>Account data</p>
                     <p className="text-xs mt-1" style={{ color: "var(--brand-muted)" }}>
-                      Accounts, carts and orders are stored in your browser&apos;s local storage. Clearing browser data resets your account.
+                      Your profile, orders, and addresses are stored securely on our server.
                     </p>
                   </div>
                   <div className="rounded-xl border p-4" style={{ borderColor: "var(--brand-line)" }}>
                     <p className="text-sm font-semibold" style={{ color: "var(--brand-navy)" }}>Cart ({cartItems.length} items)</p>
                     <p className="text-xs mt-1" style={{ color: "var(--brand-muted)" }}>
-                      Your cart is kept on this device.
+                      Your cart is synced with your account across devices.
                     </p>
                   </div>
                   <button
                     type="button"
                     className="btn btn-outline"
                     onClick={() => {
-                      try {
-                        localStorage.removeItem("cart");
-                        localStorage.removeItem("wishlist");
-                      } catch {
-                        // ignore
+                      if (confirm("This will clear your cart. Continue?")) {
+                        fetch("/api/cart", { method: "DELETE" }).then(() => window.location.reload());
                       }
-                      window.location.reload();
                     }}
                   >
-                    Clear local cart &amp; wishlist
+                    Clear cart
                   </button>
                 </div>
               )}

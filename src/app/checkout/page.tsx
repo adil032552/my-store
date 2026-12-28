@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useCart } from "@/lib/cart-context";
 import { useToast } from "@/lib/toast-context";
+import { useAuth } from "@/lib/auth-context";
 import { FREE_SHIPPING_THRESHOLD, FLAT_SHIPPING_FEE, formatPKR, getShippingFee } from "@/lib/format";
 
 type FormState = {
@@ -18,16 +19,56 @@ type FormState = {
   payment: "cod" | "bank";
 };
 
+type OrderConfirmation = {
+  id: string;
+  orderNumber: string;
+  email: string;
+  phone: string;
+  fullName: string;
+  address1: string;
+  city: string;
+  province: string;
+  country: string;
+  paymentMethod: string;
+  paymentStatus: string;
+  status: string;
+  subtotal: number;
+  shippingFee: number;
+  discountTotal: number;
+  total: number;
+  items: Array<{
+    productId: string;
+    productName: string;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
+  }>;
+  createdAt: string;
+};
+
 const emptyForm: FormState = { name: "", email: "", phone: "", address: "", city: "", payment: "cod" };
 
 export default function CheckoutPage() {
   const router = useRouter();
+  const { user } = useAuth();
   const { items, total, count, clearCart } = useCart();
   const { showToast } = useToast();
 
   const [form, setForm] = useState<FormState>(emptyForm);
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
-  const [order, setOrder] = useState<{ id: string; total: number } | null>(null);
+  const [order, setOrder] = useState<OrderConfirmation | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setForm((prev) => ({
+        ...prev,
+        name: prev.name || user.name || "",
+        email: prev.email || user.email || "",
+        phone: prev.phone || user.phone || "",
+      }));
+    }
+  }, [user]);
 
   const shipping = useMemo(() => getShippingFee(total), [total]);
   const grandTotal = total + shipping;
@@ -49,7 +90,7 @@ export default function CheckoutPage() {
     return Object.keys(next).length === 0;
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (count === 0) {
       showToast("Your cart is empty.", "error");
@@ -59,10 +100,70 @@ export default function CheckoutPage() {
       showToast("Please fix the highlighted fields.", "error");
       return;
     }
-    const orderId = `MS-${Date.now().toString(36).toUpperCase()}`;
-    setOrder({ id: orderId, total: grandTotal });
-    clearCart();
-    showToast("Order placed — please keep this order number.");
+
+    setLoading(true);
+    try {
+      const payload = {
+        name: form.name.trim(),
+        email: form.email.trim().toLowerCase(),
+        phone: form.phone.trim(),
+        address1: form.address.trim(),
+        address2: "",
+        city: form.city.trim(),
+        province: "Punjab",
+        postalCode: "",
+        country: "Pakistan",
+        notes: "",
+        paymentMethod: form.payment === "cod" ? "CASH_ON_DELIVERY" : "BANK_TRANSFER",
+        items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+      };
+
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || "Could not place order. Please check stock.", "error");
+        setLoading(false);
+        return;
+      }
+
+      // Order successfully created in database — use server data only
+      setOrder({
+        id: data.order.id,
+        orderNumber: data.order.orderNumber,
+        email: data.order.email,
+        phone: data.order.phone,
+        fullName: data.order.fullName,
+        address1: data.order.address1,
+        city: data.order.city,
+        province: data.order.province,
+        country: data.order.country,
+        paymentMethod: data.order.paymentMethod,
+        paymentStatus: data.order.paymentStatus,
+        status: data.order.status,
+        subtotal: data.order.subtotal,
+        shippingFee: data.order.shippingFee,
+        discountTotal: data.order.discountTotal,
+        total: data.order.total,
+        items: data.order.items.map((item: any) => ({
+          productId: item.productId,
+          productName: item.productName,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          lineTotal: item.lineTotal,
+        })),
+        createdAt: data.order.createdAt,
+      });
+      await clearCart();
+      showToast("Order placed successfully!");
+    } catch {
+      showToast("Network error. Please try again.", "error");
+    } finally {
+      setLoading(false);
+    }
   };
 
   if (order) {
@@ -80,31 +181,46 @@ export default function CheckoutPage() {
               </svg>
             </div>
             <h1 className="text-2xl md:text-3xl font-extrabold" style={{ color: "var(--brand-navy)", letterSpacing: "-0.02em" }}>
-              Order received
+              Order placed successfully
             </h1>
             <p className="mt-3 text-sm" style={{ color: "var(--brand-body)", lineHeight: 1.7 }}>
-              Thanks for shopping with Marwat Shop. Your order number is <strong>{order.id}</strong>.
-              {form.payment === "cod" ? " You will pay by Cash on Delivery when your parcel arrives." : " We have received your bank-transfer request."}
-              {" "}Our team will confirm by email or WhatsApp shortly.
+              Thank you for shopping with Marwat Shop. Your order number is <strong>{order.orderNumber}</strong>.
+              {order.paymentMethod === "CASH_ON_DELIVERY" ? " You will pay by Cash on Delivery when your parcel arrives." : " We have received your bank transfer request."}
             </p>
-            <div className="mt-6 rounded-xl bg-white border p-4 text-left text-sm" style={{ borderColor: "var(--brand-line)" }}>
-              <p className="font-bold" style={{ color: "var(--brand-navy)" }}>Order summary</p>
-              <div className="mt-2 flex justify-between">
+            <div className="mt-6 rounded-xl bg-white border p-6 text-left text-sm" style={{ borderColor: "var(--brand-line)" }}>
+              <p className="font-bold mb-4" style={{ color: "var(--brand-navy)" }}>Order summary</p>
+              <div className="mt-2 flex justify-between text-sm">
                 <span style={{ color: "var(--brand-muted)" }}>Subtotal</span>
-                <span>{formatPKR(total)}</span>
+                <span>{formatPKR(order.subtotal)}</span>
               </div>
-              <div className="mt-1 flex justify-between">
-                <span style={{ color: "var(--brand-muted)" }}>Delivery</span>
-                <span>{shipping === 0 ? "Free" : formatPKR(shipping)}</span>
+              {order.discountTotal > 0 && (
+                <div className="mt-1 flex justify-between text-sm">
+                  <span style={{ color: "var(--brand-muted)" }}>Discount</span>
+                  <span className="text-green-600">- {formatPKR(order.discountTotal)}</span>
+                </div>
+              )}
+              <div className="mt-1 flex justify-between text-sm">
+                <span style={{ color: "var(--brand-muted)" }}>Shipping</span>
+                <span>{order.shippingFee === 0 ? "Free" : formatPKR(order.shippingFee)}</span>
               </div>
-              <div className="mt-2 flex justify-between font-bold" style={{ color: "var(--brand-navy)" }}>
+              <div className="mt-3 pt-3 border-t flex justify-between font-bold" style={{ borderColor: "var(--brand-line)", color: "var(--brand-navy)" }}>
                 <span>Total</span>
-                <span>{formatPKR(order.total)}</span>
+                <span style={{ color: "var(--brand-pink)" }}>{formatPKR(order.total)}</span>
+              </div>
+              <div className="mt-4 flex justify-between text-xs">
+                <span style={{ color: "var(--brand-muted)" }}>Payment</span>
+                <span className="badge badge-pink" style={{ fontSize: "var(--text-xs)" }}>
+                  {order.paymentMethod === "CASH_ON_DELIVERY" ? "Cash on Delivery" : "Bank Transfer"}
+                </span>
+              </div>
+              <div className="mt-4 flex justify-between text-xs">
+                <span style={{ color: "var(--brand-muted)" }}>Order status</span>
+                <span className="badge badge-green">{order.status}</span>
               </div>
             </div>
             <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
               <Link href="/shop" className="btn btn-primary">Continue shopping</Link>
-              <Link href="/account" className="btn btn-outline">Track my order</Link>
+              <Link href="/account" className="btn btn-outline">View my orders</Link>
             </div>
           </div>
         </main>
@@ -116,12 +232,13 @@ export default function CheckoutPage() {
   return (
     <div className="min-h-screen flex flex-col">
       <Navbar />
-
       <main className="flex-1">
         <section className="page-header-band">
           <div className="container-narrow">
             <h1>Checkout</h1>
-            <p>Complete your order. Cash on Delivery is available on all orders — no card or online payment needed.</p>
+            <p className="mt-1 text-sm" style={{ color: "var(--brand-body)" }}>
+              Secure checkout · Cash on Delivery &amp; Bank Transfer
+            </p>
           </div>
         </section>
 
@@ -129,176 +246,143 @@ export default function CheckoutPage() {
           {count === 0 ? (
             <div className="text-center py-20 bg-white rounded-xl border" style={{ borderColor: "var(--brand-line)" }}>
               <div className="text-6xl mb-4">🛒</div>
-              <h2 className="text-xl font-bold" style={{ color: "var(--brand-navy)" }}>Your cart is empty</h2>
-              <p className="text-sm mt-2" style={{ color: "var(--brand-muted)" }}>Add a few products before checking out.</p>
-              <Link href="/shop" className="btn btn-primary mt-6">Go shopping</Link>
+              <h2 className="text-2xl font-bold" style={{ color: "var(--brand-navy)" }}>Your cart is empty</h2>
+              <p className="mt-2 text-sm" style={{ color: "var(--brand-muted)" }}>Add items to your cart before proceeding to checkout.</p>
+              <Link href="/shop" className="btn btn-primary mt-6">Shop now</Link>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-8 items-start">
-              <div>
-                <form onSubmit={handleSubmit} noValidate>
-                  <div className="bg-white rounded-xl border p-6" style={{ borderColor: "var(--brand-line)" }}>
-                    <h2 className="font-extrabold text-lg" style={{ color: "var(--brand-navy)" }}>Delivery details</h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-5">
-                      <div className="sm:col-span-2">
-                        <label className="label" htmlFor="co-name">Full name</label>
-                        <input
-                          id="co-name"
-                          className="input"
-                          value={form.name}
-                          onChange={(event) => setField("name", event.target.value)}
-                          aria-invalid={errors.name ? "true" : "false"}
-                          placeholder="Ali Khan"
-                        />
-                        {errors.name && <p className="input-error mt-1">{errors.name}</p>}
-                      </div>
-                      <div>
-                        <label className="label" htmlFor="co-email">Email</label>
-                        <input
-                          id="co-email"
-                          type="email"
-                          className="input"
-                          value={form.email}
-                          onChange={(event) => setField("email", event.target.value)}
-                          aria-invalid={errors.email ? "true" : "false"}
-                          placeholder="you@example.com"
-                        />
-                        {errors.email && <p className="input-error mt-1">{errors.email}</p>}
-                      </div>
-                      <div>
-                        <label className="label" htmlFor="co-phone">Phone / WhatsApp</label>
-                        <input
-                          id="co-phone"
-                          type="tel"
-                          className="input"
-                          value={form.phone}
-                          onChange={(event) => setField("phone", event.target.value)}
-                          aria-invalid={errors.phone ? "true" : "false"}
-                          placeholder="0300 1234567"
-                        />
-                        {errors.phone && <p className="input-error mt-1">{errors.phone}</p>}
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="label" htmlFor="co-address">Street address</label>
-                        <textarea
-                          id="co-address"
-                          rows={3}
-                          className="textarea"
-                          value={form.address}
-                          onChange={(event) => setField("address", event.target.value)}
-                          aria-invalid={errors.address ? "true" : "false"}
-                          placeholder="Flat/Plot, Street, Area"
-                        />
-                        {errors.address && <p className="input-error mt-1">{errors.address}</p>}
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="label" htmlFor="co-city">City</label>
-                        <input
-                          id="co-city"
-                          className="input"
-                          value={form.city}
-                          onChange={(event) => setField("city", event.target.value)}
-                          aria-invalid={errors.city ? "true" : "false"}
-                          placeholder="Lahore"
-                        />
-                        {errors.city && <p className="input-error mt-1">{errors.city}</p>}
-                      </div>
+            <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-8 items-start">
+              <div className="space-y-6">
+                <div className="bg-white rounded-xl border p-6" style={{ borderColor: "var(--brand-line)" }}>
+                  <h2 className="text-lg font-extrabold mb-4" style={{ color: "var(--brand-navy)" }}>Shipping information</h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold uppercase mb-1" style={{ color: "var(--brand-navy)" }}>Full Name</label>
+                      <input
+                        type="text"
+                        value={form.name}
+                        onChange={(e) => setField("name", e.target.value)}
+                        placeholder="Muhammad Marwat"
+                        className="input w-full"
+                      />
+                      {errors.name && <p className="text-xs mt-1 text-red-600">{errors.name}</p>}
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold uppercase mb-1" style={{ color: "var(--brand-navy)" }}>Email Address</label>
+                      <input
+                        type="email"
+                        value={form.email}
+                        onChange={(e) => setField("email", e.target.value)}
+                        placeholder="name@example.com"
+                        className="input w-full"
+                      />
+                      {errors.email && <p className="text-xs mt-1 text-red-600">{errors.email}</p>}
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold uppercase mb-1" style={{ color: "var(--brand-navy)" }}>Phone Number</label>
+                      <input
+                        type="text"
+                        value={form.phone}
+                        onChange={(e) => setField("phone", e.target.value)}
+                        placeholder="03001234567"
+                        className="input w-full"
+                      />
+                      {errors.phone && <p className="text-xs mt-1 text-red-600">{errors.phone}</p>}
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold uppercase mb-1" style={{ color: "var(--brand-navy)" }}>City</label>
+                      <input
+                        type="text"
+                        value={form.city}
+                        onChange={(e) => setField("city", e.target.value)}
+                        placeholder="Islamabad / Peshawar"
+                        className="input w-full"
+                      />
+                      {errors.city && <p className="text-xs mt-1 text-red-600">{errors.city}</p>}
                     </div>
                   </div>
-
-                  <div className="bg-white rounded-xl border p-6 mt-6" style={{ borderColor: "var(--brand-line)" }}>
-                    <h2 className="font-extrabold text-lg" style={{ color: "var(--brand-navy)" }}>Payment method</h2>
-                    <div className="mt-4 space-y-3">
-                      <label
-                        className="flex items-start gap-3 rounded-xl border p-4 cursor-pointer"
-                        style={{ borderColor: form.payment === "cod" ? "var(--brand-pink)" : "var(--brand-line)", background: form.payment === "cod" ? "rgba(242,66,180,0.06)" : "#fff" }}
-                      >
-                        <input
-                          type="radio"
-                          name="payment"
-                          value="cod"
-                          checked={form.payment === "cod"}
-                          onChange={() => setField("payment", "cod")}
-                          className="mt-1"
-                        />
-                        <span>
-                          <span className="font-bold block text-sm" style={{ color: "var(--brand-navy)" }}>Cash on Delivery (COD)</span>
-                          <span className="text-xs" style={{ color: "var(--brand-muted)" }}>Pay in cash when your parcel arrives. Best option for most orders.</span>
-                        </span>
-                      </label>
-                      <label
-                        className="flex items-start gap-3 rounded-xl border p-4 cursor-pointer"
-                        style={{ borderColor: form.payment === "bank" ? "var(--brand-pink)" : "var(--brand-line)", background: form.payment === "bank" ? "rgba(242,66,180,0.06)" : "#fff" }}
-                      >
-                        <input
-                          type="radio"
-                          name="payment"
-                          value="bank"
-                          checked={form.payment === "bank"}
-                          onChange={() => setField("payment", "bank")}
-                          className="mt-1"
-                        />
-                        <span>
-                          <span className="font-bold block text-sm" style={{ color: "var(--brand-navy)" }}>Bank transfer</span>
-                          <span className="text-xs" style={{ color: "var(--brand-muted)" }}>We will share account details after you submit this form.</span>
-                        </span>
-                      </label>
-                    </div>
+                  <div className="mt-4">
+                    <label className="block text-xs font-semibold uppercase mb-1" style={{ color: "var(--brand-navy)" }}>Delivery Address</label>
+                    <input
+                      type="text"
+                      value={form.address}
+                      onChange={(e) => setField("address", e.target.value)}
+                      placeholder="House #123, Street #4, Sector G-9/2"
+                      className="input w-full"
+                    />
+                    {errors.address && <p className="text-xs mt-1 text-red-600">{errors.address}</p>}
                   </div>
+                </div>
 
-                  <button type="submit" className="btn btn-primary btn-lg w-full mt-6">
-                    Place order · {formatPKR(grandTotal)}
-                  </button>
-                </form>
+                <div className="bg-white rounded-xl border p-6" style={{ borderColor: "var(--brand-line)" }}>
+                  <h2 className="text-lg font-extrabold mb-4" style={{ color: "var(--brand-navy)" }}>Payment method</h2>
+                  <div className="space-y-3">
+                    <label className="flex items-center gap-3 p-4 rounded-xl border cursor-pointer" style={{ borderColor: form.payment === "cod" ? "var(--brand-pink)" : "var(--brand-line)" }}>
+                      <input
+                        type="radio"
+                        name="payment"
+                        checked={form.payment === "cod"}
+                        onChange={() => setForm((prev) => ({ ...prev, payment: "cod" }))}
+                      />
+                      <div>
+                        <p className="font-semibold text-sm" style={{ color: "var(--brand-navy)" }}>Cash on Delivery (COD)</p>
+                        <p className="text-xs text-[var(--brand-muted)]">Pay securely with cash when your package arrives at your door.</p>
+                      </div>
+                    </label>
+                    <label className="flex items-center gap-3 p-4 rounded-xl border cursor-pointer" style={{ borderColor: form.payment === "bank" ? "var(--brand-pink)" : "var(--brand-line)" }}>
+                      <input
+                        type="radio"
+                        name="payment"
+                        checked={form.payment === "bank"}
+                        onChange={() => setForm((prev) => ({ ...prev, payment: "bank" }))}
+                      />
+                      <div>
+                        <p className="font-semibold text-sm" style={{ color: "var(--brand-navy)" }}>Direct Bank Transfer</p>
+                        <p className="text-xs text-[var(--brand-muted)]">Transfer funds directly to our bank account. Instructions provided after order.</p>
+                      </div>
+                    </label>
+                  </div>
+                </div>
               </div>
 
-              <aside className="lg:sticky lg:top-32">
-                <div className="bg-white rounded-xl border p-6" style={{ borderColor: "var(--brand-line)" }}>
-                  <h2 className="font-extrabold text-lg" style={{ color: "var(--brand-navy)" }}>Order summary</h2>
-                  <ul className="mt-4 space-y-3 text-sm">
-                    {items.map((item) => (
-                      <li key={item.productId} className="flex gap-3">
-                        <span className="font-bold" style={{ color: "var(--brand-navy)" }}>{formatPKR(item.price * item.quantity)}</span>
-                        <span style={{ color: "var(--brand-body)", lineHeight: 1.5 }}>
-                          {item.name} <span style={{ color: "var(--brand-muted)" }}>× {item.quantity}</span>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-
-                  <div className="mt-4 pt-4 border-t" style={{ borderColor: "var(--brand-line)" }}>
-                    <div className="flex justify-between text-sm">
-                      <span style={{ color: "var(--brand-body)" }}>Subtotal</span>
-                      <span style={{ color: "var(--brand-navy)", fontWeight: 600 }}>{formatPKR(total)}</span>
-                    </div>
-                    <div className="mt-1 flex justify-between text-sm">
-                      <span style={{ color: "var(--brand-body)" }}>Delivery</span>
-                      <span style={{ color: total >= FREE_SHIPPING_THRESHOLD ? "#0b7a43" : "var(--brand-navy)", fontWeight: 600 }}>
-                        {shipping === 0 ? "Free" : formatPKR(shipping)}
+              <div className="bg-white rounded-xl border p-6 sticky top-24" style={{ borderColor: "var(--brand-line)" }}>
+                <h2 className="text-lg font-extrabold mb-4" style={{ color: "var(--brand-navy)" }}>Order summary</h2>
+                <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
+                  {items.map((item) => (
+                    <div key={item.productId} className="flex items-center justify-between text-sm">
+                      <span className="line-clamp-1 pr-2" style={{ color: "var(--brand-body)" }}>
+                        {item.name} × {item.quantity}
+                      </span>
+                      <span className="font-semibold flex-shrink-0" style={{ color: "var(--brand-navy)" }}>
+                        {formatPKR(item.price * item.quantity)}
                       </span>
                     </div>
-                    {total > 0 && total < FREE_SHIPPING_THRESHOLD && (
-                      <p className="mt-3 text-xs" style={{ color: "var(--brand-muted)" }}>
-                        Add Rs. {FREE_SHIPPING_THRESHOLD - total} more for free delivery.
-                      </p>
-                    )}
-                    <div className="mt-3 flex justify-between font-extrabold" style={{ color: "var(--brand-navy)" }}>
-                      <span>Total</span>
-                      <span style={{ color: "var(--brand-pink)" }}>{formatPKR(grandTotal)}</span>
-                    </div>
-                  </div>
-
-                  <p className="mt-4 text-xs" style={{ color: "var(--brand-muted)", lineHeight: 1.6 }}>
-                    Flat delivery fee Rs. {FLAT_SHIPPING_FEE} under Rs. {FREE_SHIPPING_THRESHOLD}. Orders are
-                    dispatched within 1–2 business days.
-                  </p>
+                  ))}
                 </div>
-              </aside>
-            </div>
+                <div className="border-t my-4" style={{ borderColor: "var(--brand-line)" }} />
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span style={{ color: "var(--brand-muted)" }}>Subtotal</span>
+                    <span className="font-semibold">{formatPKR(total)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span style={{ color: "var(--brand-muted)" }}>Shipping</span>
+                    <span className="font-semibold">{shipping === 0 ? "Free" : formatPKR(shipping)}</span>
+                  </div>
+                  <div className="flex justify-between text-base font-extrabold pt-2 border-t" style={{ borderColor: "var(--brand-line)", color: "var(--brand-navy)" }}>
+                    <span>Total</span>
+                    <span style={{ color: "var(--brand-pink)" }}>{formatPKR(grandTotal)}</span>
+                  </div>
+                </div>
+
+                <button type="submit" disabled={loading} className="btn btn-primary w-full mt-6 py-3 font-bold">
+                  {loading ? "Processing..." : `Place Order (${formatPKR(grandTotal)})`}
+                </button>
+              </div>
+            </form>
           )}
         </div>
       </main>
-
       <Footer />
     </div>
   );

@@ -1,12 +1,12 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ProductCard from "@/components/ProductCard";
-import { products, categoryList, type Product } from "@/data/products";
+import type { StoreProduct } from "@/lib/catalog";
 import { formatPKR, formatPKRSign, getShippingFee } from "@/lib/format";
 
 const PAGE_SIZE = 12;
@@ -19,9 +19,6 @@ const sortOptions = [
   { value: "rating", label: "Top rated" },
   { value: "bestseller", label: "Best sellers" },
 ];
-
-const minPrice = Math.min(...products.map((p) => p.price));
-const maxPrice = Math.max(...products.map((p) => p.price));
 
 export default function ShopPage() {
   return (
@@ -45,6 +42,56 @@ function ShopContent() {
   const [max, setMax] = useState("");
   const [sort, setSort] = useState(sortParam);
   const [page, setPage] = useState(pageParam);
+
+  const [productsList, setProductsList] = useState<StoreProduct[]>([]);
+  const [total, setTotal] = useState(0);
+  const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [priceRange, setPriceRange] = useState({ min: 0, max: 0 });
+
+  const fetchProducts = useCallback(async () => {
+    const params = new URLSearchParams();
+    if (searchInput) params.set("q", searchInput);
+    if (selectedCategory && selectedCategory !== "All") params.set("category", selectedCategory);
+    if (sort && sort !== "featured") params.set("sort", sort);
+    if (page > 1) params.set("page", String(page));
+    params.set("limit", String(PAGE_SIZE));
+    if (min) params.set("minPrice", min);
+    if (max) params.set("maxPrice", max);
+
+    try {
+      setLoading(true);
+      const res = await fetch(`/api/products?${params.toString()}`, { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setProductsList(data.items ?? []);
+        setTotal(data.pagination?.total ?? 0);
+        const minPrice = data.pagination?.minPrice;
+        const maxPrice = data.pagination?.maxPrice;
+        if (minPrice !== undefined && maxPrice !== undefined) {
+          setPriceRange({ min: minPrice, max: maxPrice });
+        }
+      }
+    } catch {
+      // keep existing state
+    } finally {
+      setLoading(false);
+    }
+  }, [searchInput, selectedCategory, sort, page, min, max]);
+
+  const fetchCategories = async () => {
+    try {
+      const res = await fetch("/api/categories", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setCategories((data.categories ?? []).map((c: any) => ({ id: c.id, name: c.name })));
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    fetchCategories();
+  }, []);
 
   useEffect(() => {
     setSearchInput(q);
@@ -79,56 +126,9 @@ function ShopContent() {
     router.push(`/shop${params.toString() ? `?${params.toString()}` : ""}`, { scroll: false });
   };
 
-  const results = useMemo(() => {
-    let list: Product[] = products;
-
-    const query = q.trim().toLowerCase();
-    if (query) {
-      list = list.filter(
-        (p) =>
-          p.name.toLowerCase().includes(query) ||
-          p.shortDescription.toLowerCase().includes(query) ||
-          p.description.toLowerCase().includes(query) ||
-          p.category.toLowerCase().includes(query)
-      );
-    }
-
-    if (selectedCategory && selectedCategory !== "All") {
-      list = list.filter((p) => p.category === selectedCategory);
-    }
-
-    const minValue = Number(min);
-    const maxValue = Number(max);
-    if (minValue > 0) list = list.filter((p) => p.price >= minValue);
-    if (maxValue > 0) list = list.filter((p) => p.price <= maxValue);
-
-    switch (sort) {
-      case "price-asc":
-        list = [...list].sort((a, b) => a.price - b.price);
-        break;
-      case "price-desc":
-        list = [...list].sort((a, b) => b.price - a.price);
-        break;
-      case "rating":
-        list = [...list].sort((a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount);
-        break;
-      case "bestseller":
-        list = [...list].sort((a, b) => Number(Boolean(b.isBestSeller)) - Number(Boolean(a.isBestSeller)));
-        break;
-      case "newest":
-        list = [...list].sort((a, b) => Number(Boolean(b.isNew)) - Number(Boolean(a.isNew)));
-        break;
-      default:
-        list = [...list].sort((a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured)));
-    }
-
-    return list;
-  }, [q, selectedCategory, min, max, sort]);
-
-  const totalPages = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
-  const safePage = Math.min(Math.max(page, 1), totalPages);
-  const start = (safePage - 1) * PAGE_SIZE;
-  const visible = results.slice(start, start + PAGE_SIZE);
+  useEffect(() => {
+    fetchProducts();
+  }, [searchInput, selectedCategory, sort, page, min, max]);
 
   const clearFilters = () => {
     setSearchInput("");
@@ -140,9 +140,13 @@ function ShopContent() {
     updateParams({ q: "", category: "All", sort: "featured", page: 1 });
   };
 
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const safePage = Math.min(Math.max(page, 1), totalPages);
+  const visible = productsList.slice(0, PAGE_SIZE);
+
   return (
     <div className="min-h-screen flex flex-col">
-      <Navbar />
+      <Navbar categories={categories} featuredProducts={productsList.filter((p) => p.isFeatured).slice(0, 6)} />
 
       <main className="flex-1">
         <section className="page-header-band">
@@ -220,19 +224,32 @@ function ShopContent() {
                 <fieldset className="mt-5 border-0 p-0 m-0">
                   <legend className="label mb-2">Category</legend>
                   <div className="flex flex-col gap-2">
-                    {["All", ...categoryList].map((category) => (
-                      <label key={category} className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: "var(--brand-navy)" }}>
+                    <label key="All" className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: "var(--brand-navy)" }}>
+                      <input
+                        type="radio"
+                        name="category"
+                        value="All"
+                        checked={selectedCategory === "All"}
+                        onChange={() => {
+                          setSelectedCategory("All");
+                          updateParams({ category: "All", page: 1 });
+                        }}
+                      />
+                      All
+                    </label>
+                    {categories.map((category) => (
+                      <label key={category.id} className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: "var(--brand-navy)" }}>
                         <input
                           type="radio"
                           name="category"
-                          value={category}
-                          checked={selectedCategory === category}
+                          value={category.name}
+                          checked={selectedCategory === category.name}
                           onChange={() => {
-                            setSelectedCategory(category);
-                            updateParams({ category, page: 1 });
+                            setSelectedCategory(category.name);
+                            updateParams({ category: category.name, page: 1 });
                           }}
                         />
-                        {category}
+                        {category.name}
                       </label>
                     ))}
                   </div>
@@ -246,11 +263,11 @@ function ShopContent() {
                       <input
                         id="min-price"
                         type="number"
-                        min={minPrice}
-                        max={maxPrice}
+                        min={priceRange.min}
+                        max={priceRange.max}
                         value={min}
                         onChange={(event) => setMin(event.target.value)}
-                        placeholder={`Min ${minPrice}`}
+                        placeholder={`Min ${priceRange.min}`}
                         className="input"
                       />
                     </div>
@@ -259,11 +276,11 @@ function ShopContent() {
                       <input
                         id="max-price"
                         type="number"
-                        min={minPrice}
-                        max={maxPrice}
+                        min={priceRange.min}
+                        max={priceRange.max}
                         value={max}
                         onChange={(event) => setMax(event.target.value)}
-                        placeholder={`Max ${maxPrice}`}
+                        placeholder={`Max ${priceRange.max}`}
                         className="input"
                       />
                     </div>
@@ -288,15 +305,17 @@ function ShopContent() {
             <div>
               <div className="flex items-center justify-between mb-4">
                 <p className="text-sm" style={{ color: "var(--brand-muted)" }}>
-                  {results.length} product{results.length === 1 ? "" : "s"} found
+                  {total} product{total === 1 ? "" : "s"} found
                   {q ? ` for “${q}”` : ""}
                 </p>
                 <p className="text-sm" style={{ color: "var(--brand-muted)" }}>
-                  Rs. {formatPKR(minPrice)} — Rs. {formatPKR(maxPrice)}
+                  Rs. {formatPKR(priceRange.min)} — Rs. {formatPKR(priceRange.max)}
                 </p>
               </div>
 
-              {visible.length === 0 ? (
+              {loading ? (
+                <div className="text-center py-20">Loading products…</div>
+              ) : visible.length === 0 ? (
                 <div className="text-center py-20 bg-white rounded-xl border" style={{ borderColor: "var(--brand-line)" }}>
                   <div className="text-6xl mb-4">🔍</div>
                   <h3 className="text-xl font-bold" style={{ color: "var(--brand-navy)" }}>No products found</h3>
@@ -318,7 +337,7 @@ function ShopContent() {
                       <button
                         type="button"
                         className="btn btn-outline btn-sm"
-                        disabled={safePage === 1}
+                        disabled={safePage === 1 || loading}
                         onClick={() => updateParams({ page: safePage - 1 })}
                       >
                         Previous
@@ -342,7 +361,7 @@ function ShopContent() {
                       <button
                         type="button"
                         className="btn btn-outline btn-sm"
-                        disabled={safePage === totalPages}
+                        disabled={safePage === totalPages || loading}
                         onClick={() => updateParams({ page: safePage + 1 })}
                       >
                         Next

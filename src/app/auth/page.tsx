@@ -56,28 +56,26 @@ export default function AuthPage() {
     event.preventDefault();
     setLoading(true);
     // Slight delay so the loading state is visible; the auth logic runs immediately.
-    window.setTimeout(() => {
+    window.setTimeout(async () => {
       if (mode === "login") {
-        const ok = login(email.trim(), password);
-        if (ok) {
+        const result = await login(email.trim(), password);
+        if (result.success) {
           showToast("Logged in successfully.");
           router.push("/account");
         } else {
-          setErrors({ email: "Email or password is incorrect." });
-          setLoading(false);
+          setErrors({ email: result.error || "Email or password is incorrect." });
         }
       } else {
         if (!validate(true)) {
           setLoading(false);
           return;
         }
-        const ok = signup(name.trim(), email.trim(), password);
-        if (ok) {
+        const result = await signup(name.trim(), email.trim(), password);
+        if (result.success) {
           showToast("Account created. Welcome to Marwat Shop!");
           router.push("/account");
         } else {
-          setErrors({ email: "An account with this email already exists. Try logging in." });
-          setLoading(false);
+          setErrors({ email: result.error || "An account with this email already exists. Try logging in." });
         }
       }
       setLoading(false);
