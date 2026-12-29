@@ -14,6 +14,7 @@ const NAV_ITEMS = [
   { label: "Orders", href: "/admin/orders", icon: "🛒" },
   { label: "Customers", href: "/admin/customers", icon: "👥" },
   { label: "Inventory", href: "/admin/inventory", icon: "📋" },
+  { label: "Settings", href: "/admin/settings", icon: "⚙️" },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
